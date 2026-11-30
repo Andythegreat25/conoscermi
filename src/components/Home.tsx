@@ -70,6 +70,8 @@ export function Home({
   function getProgressMilestone(s: number): number {
     if (s < 30)  return 30;
     if (s < 90)  return 90;
+    if (s < 120) return 120;
+    if (s < 180) return 180;
     if (s < 365) return 365;
     return s; // oltre 365: il cerchio rimane pieno (traguardo raggiunto)
   }
