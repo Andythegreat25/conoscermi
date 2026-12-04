@@ -66,7 +66,8 @@ export function Toggle({ on, onChange, label, disabled = false, tone = 'primary'
         on ? (tone === 'tertiary' ? 'bg-tertiary' : 'bg-primary') : 'bg-outline-variant'
       }`}
     >
-      <span className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+      {/* left-0 esplicito: in un button un span assoluto senza posizione si centra da solo */}
+      <span className={`block w-4 h-4 rounded-full bg-white absolute top-1 left-0 transition-transform ${on ? 'translate-x-7' : 'translate-x-1'}`} />
     </button>
   );
 }

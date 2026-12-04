@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { AUTO_LOCK_OPTIONS } from '../../utils/pin';
 import { SecurityCenter } from '../SecurityCenter';
-import { SubPage, Toggle } from './ui';
+import { SettingsGroup, SubPage, Toggle } from './ui';
 
 interface SecurityPageProps {
   onBack: () => void;
@@ -36,25 +36,25 @@ export function SecurityPage({
         entryCount={entryCount}
       />
 
-      <div className="bg-surface-container p-6 rounded-lg space-y-4">
+      <SettingsGroup>
         <button
           onClick={onChangePin}
-          className="w-full flex items-center justify-between p-4 rounded-xl bg-surface-container-lowest text-on-surface hover:bg-surface-container-highest transition-colors"
+          className="w-full flex items-center justify-between gap-4 px-5 py-4 min-h-[60px] text-left text-on-surface hover:bg-surface-container-highest/50 active:bg-surface-container-highest transition-colors"
         >
-          <span className="font-medium">Cambia PIN di accesso</span>
-          <ArrowLeft size={20} className="rotate-180 text-outline-variant" />
+          <span className="font-bold">Cambia PIN di accesso</span>
+          <ArrowLeft size={20} className="rotate-180 text-outline-variant shrink-0" aria-hidden="true" />
         </button>
 
-        <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest">
-          <div className="min-w-0">
-            <p className="font-medium text-on-surface">Blocco automatico</p>
+        <div className="px-5 py-4 space-y-3">
+          <div>
+            <label htmlFor="auto-lock" className="block font-bold text-on-surface">Blocco automatico</label>
             <p className="text-sm text-on-surface-variant">Chiede il PIN quando torni nell'app</p>
           </div>
           <select
+            id="auto-lock"
             value={autoLock}
             onChange={e => onAutoLockChange(Number(e.target.value))}
-            aria-label="Blocco automatico"
-            className="bg-surface-container-highest text-on-surface font-bold text-base px-3 py-2 rounded-xl border-0 focus:ring-2 focus:ring-primary outline-none shrink-0"
+            className="w-full bg-surface-container-highest text-on-surface font-bold text-base px-4 py-3 rounded-xl border-0 focus:ring-2 focus:ring-primary outline-none"
           >
             {AUTO_LOCK_OPTIONS.map(option => (
               <option key={option.minutes} value={option.minutes}>{option.label}</option>
@@ -63,15 +63,15 @@ export function SecurityPage({
         </div>
 
         {biometricSupported && (
-          <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest">
+          <div className="flex items-center justify-between gap-4 px-5 py-4">
             <div className="min-w-0">
-              <p className="font-medium text-on-surface">Sblocco con il telefono</p>
+              <p className="font-bold text-on-surface">Sblocco con il telefono</p>
               <p className="text-sm text-on-surface-variant">Impronta o volto al posto del PIN. Per esportare e cancellare serve sempre il PIN.</p>
             </div>
             <Toggle on={biometricOn} onChange={onToggleBiometric} label="Sblocco con il telefono" />
           </div>
         )}
-      </div>
+      </SettingsGroup>
     </SubPage>
   );
 }
