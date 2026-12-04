@@ -968,7 +968,10 @@ export default function App() {
     <div className="min-h-dvh bg-surface text-on-surface font-sans selection:bg-primary-container selection:text-on-primary-container flex justify-center">
       <Toaster position="top-center" richColors offset="calc(env(safe-area-inset-top) + 16px)" />
       <div
-        className="w-full max-w-[430px] relative min-h-dvh pb-[calc(7rem+env(safe-area-inset-bottom))]"
+        className={`w-full max-w-[430px] relative min-h-dvh ${
+          // Nelle Impostazioni la barra in basso non c'è: niente spazio per lei, così non si scorre a vuoto
+          showSettings ? 'pb-[env(safe-area-inset-bottom)]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]'
+        }`}
         inert={!isUnlocked}
         aria-hidden={!isUnlocked ? true : undefined}
       >
@@ -995,9 +998,11 @@ export default function App() {
 
         <main
           className={`px-6 ${
-            showSettings || showQuickJournal || showMotivations
-              ? 'pt-[calc(3rem+env(safe-area-inset-top))]'
-              : 'pt-[calc(6rem+env(safe-area-inset-top))]'
+            showSettings
+              ? 'pt-0' // l'intestazione fissa delle Impostazioni tiene da sé lo spazio sopra
+              : showQuickJournal || showMotivations
+                ? 'pt-[calc(3rem+env(safe-area-inset-top))]'
+                : 'pt-[calc(6rem+env(safe-area-inset-top))]'
           }`}
         >
           <Suspense fallback={null}>{renderContent()}</Suspense>

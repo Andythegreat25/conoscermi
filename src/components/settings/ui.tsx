@@ -72,21 +72,35 @@ export function Toggle({ on, onChange, label, disabled = false, tone = 'primary'
   );
 }
 
+/**
+ * Intestazione delle Impostazioni: resta ferma in alto mentre scorri. Tiene da sé lo spazio per la
+ * barra di stato del telefono e si allarga fino ai bordi (la pagina ha 24 px di margine per lato).
+ */
+export function StickyHeader({ children }: { children: ReactNode }) {
+  return (
+    <div className="glass sticky top-0 z-30 -mx-6 px-6 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 border-b border-outline-variant/20">
+      {children}
+    </div>
+  );
+}
+
 /** Intestazione e contenitore di una pagina interna: la freccia riporta al menu. */
 export function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
-    <div className="animate-in fade-in slide-in-from-right-8 duration-300 space-y-6 pb-12">
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Torna alle impostazioni"
-          className="p-2 -ml-2 text-primary hover:bg-surface-container/50 transition-colors active:scale-95 duration-200 rounded-full"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h2 className="text-2xl font-bold text-primary">{title}</h2>
-      </div>
+    <div className="animate-in fade-in slide-in-from-right-8 duration-300 space-y-6 pb-6">
+      <StickyHeader>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Torna alle impostazioni"
+            className="p-2 -ml-2 text-primary hover:bg-surface-container/50 transition-colors active:scale-95 duration-200 rounded-full"
+          >
+            <ArrowLeft size={24} />
+          </button>
+          <h2 className="text-2xl font-bold text-primary">{title}</h2>
+        </div>
+      </StickyHeader>
       {children}
     </div>
   );

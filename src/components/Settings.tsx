@@ -22,7 +22,7 @@ import {
 import { streakDetails } from '../utils/streak';
 import { lastBackupAt, timeAgo } from '../utils/security';
 import { securitySummary } from './SecurityCenter';
-import { SettingsGroup, SettingsRow } from './settings/ui';
+import { SettingsGroup, SettingsRow, StickyHeader } from './settings/ui';
 import { SecurityPage } from './settings/SecurityPage';
 import { NotificationsPage } from './settings/NotificationsPage';
 import { AppearancePage, THEME_OPTIONS } from './settings/AppearancePage';
@@ -631,26 +631,28 @@ export function Settings({
   const dataSubtitle = `${entries.length} ${entries.length === 1 ? 'pensiero' : 'pensieri'} · ${backupAt ? `backup ${timeAgo(backupAt)}` : 'nessun backup'}`;
 
   const renderMain = () => (
-    <div className="animate-in fade-in duration-300 space-y-6 pb-12">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+    <div className="animate-in fade-in duration-300 space-y-6 pb-4">
+      <StickyHeader>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={onBack}
+              aria-label="Chiudi le impostazioni"
+              className="p-2 -ml-2 text-primary hover:bg-surface-container/50 transition-colors active:scale-95 duration-200 rounded-full"
+            >
+              <ArrowLeft size={24} />
+            </button>
+            <h2 className="text-2xl font-bold text-primary">Impostazioni</h2>
+          </div>
           <button
-            onClick={onBack}
-            aria-label="Chiudi le impostazioni"
-            className="p-2 -ml-2 text-primary hover:bg-surface-container/50 transition-colors active:scale-95 duration-200 rounded-full"
+            onClick={onLogout}
+            className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2 rounded-full text-sm font-bold hover:bg-surface-container-highest transition-colors active:scale-95"
           >
-            <ArrowLeft size={24} />
+            <Lock size={16} />
+            Blocca
           </button>
-          <h2 className="text-2xl font-bold text-primary">Impostazioni</h2>
         </div>
-        <button
-          onClick={onLogout}
-          className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2 rounded-full text-sm font-bold hover:bg-surface-container-highest transition-colors active:scale-95"
-        >
-          <Lock size={16} />
-          Blocca
-        </button>
-      </div>
+      </StickyHeader>
 
       {/* Profilo */}
       <section className="flex items-center gap-5 pt-2">
