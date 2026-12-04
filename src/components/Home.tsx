@@ -6,7 +6,8 @@ import { findTimeCapsule } from '../utils/insights';
 import { WeeklyGoalCard } from './WeeklyGoalCard';
 
 interface HomeProps {
-  onNavigateToDiary: () => void;
+  /** Apre subito la scrittura di un nuovo pensiero. */
+  onWriteNote: () => void;
   /** Apre il Diario già posizionato su una voce precisa (usato dalla capsula del tempo). */
   onOpenDiaryEntry: (entryId: string) => void;
   onNavigateToCheckIn: () => void;
@@ -24,7 +25,7 @@ interface HomeProps {
 }
 
 export function Home({
-  onNavigateToDiary,
+  onWriteNote,
   onOpenDiaryEntry,
   onNavigateToCheckIn,
   onMotivationsClick,
@@ -135,7 +136,7 @@ export function Home({
       {/* Quick Action Buttons */}
       <section className="flex gap-4">
         <button
-          onClick={onNavigateToDiary}
+          onClick={onWriteNote}
           className="flex-1 bg-gradient-to-br from-primary to-primary-soft text-on-primary h-14 rounded-full font-semibold text-sm shadow-sm active:scale-95 transition-transform flex items-center justify-center gap-2"
         >
           <PenSquare size={20} />

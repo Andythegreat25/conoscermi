@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from './ConfirmDialog';
 import { askEcho } from '../utils/echo';
 import { ApiError } from '../utils/api';
-import { safeSetItem } from '../utils/storage';
+import { readPrivate, writePrivate, removePrivate } from '../utils/vault';
 
 export function Echoes() {
   const [persona, setPersona] = useState<Persona | null>(null);
@@ -17,17 +17,38 @@ export function Echoes() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // La chat si salva solo dopo essere stata letta: salvare i valori di partenza (vuoti) sopra
+  // quelli veri li cancellerebbe. Con la cifratura attiva la lettura aspetta la chiave.
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
-    const savedPersona = localStorage.getItem('echo_persona');
-    const savedMessages = localStorage.getItem('echo_messages');
-    if (savedPersona) setPersona(JSON.parse(savedPersona));
-    if (savedMessages) setMessages(JSON.parse(savedMessages));
+    let cancelled = false;
+    void Promise.all([
+      readPrivate<Persona>('echo_persona'),
+      readPrivate<EchoMessage[]>('echo_messages'),
+    ]).then(([savedPersona, savedMessages]) => {
+      if (cancelled) return;
+      if (savedPersona.ok && savedMessages.ok) {
+        if (savedPersona.value) setPersona(savedPersona.value);
+        if (Array.isArray(savedMessages.value)) setMessages(savedMessages.value);
+        setLoaded(true);
+      } else {
+        toast.error('Non riesco a leggere la chat degli Echi', {
+          id: 'echoes-unreadable',
+          description: 'Non ho cambiato niente. Puoi ricominciare più tardi o importare di nuovo la chat.',
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    if (persona) safeSetItem('echo_persona', JSON.stringify(persona));
-    if (messages.length > 0) safeSetItem('echo_messages', JSON.stringify(messages));
-  }, [persona, messages]);
+    if (!loaded) return;
+    if (persona) void writePrivate('echo_persona', persona);
+    if (messages.length > 0) void writePrivate('echo_messages', messages);
+  }, [persona, messages, loaded]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight);
@@ -167,8 +188,8 @@ export function Echoes() {
   const resetPersona = () => {
     setPersona(null);
     setMessages([]);
-    localStorage.removeItem('echo_persona');
-    localStorage.removeItem('echo_messages');
+    void removePrivate('echo_persona');
+    void removePrivate('echo_messages');
     setConfirmReset(false);
   };
 

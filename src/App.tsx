@@ -25,6 +25,8 @@ import { saveReminderSettings, saveEveningReminderSettings } from './utils/db';
 import { hasCheckedInToday, streakDetails } from './utils/streak';
 import { claimAward, dedicationFor, getWeeklyGoal } from './utils/goal';
 import { playSaveChime, playAwardChime, buzz } from './utils/feedback';
+import { vaultEnabled, vaultUnlocked, readPrivate, writePrivate } from './utils/vault';
+import { RecoveryReset } from './components/RecoveryReset';
 import { SaveReceipt } from './components/SaveReceipt';
 import { GoalAward } from './components/GoalAward';
 import { parseBackup, mergeEntries } from './utils/backup';
@@ -90,6 +92,12 @@ export default function App() {
   const [showQuickJournal, setShowQuickJournal] = useState(false);
   const [showEveningNote, setShowEveningNote] = useState(false);
   const [showBreathing, setShowBreathing] = useState(false);
+
+  // Il diario si salva solo dopo essere stato letto. Se non si riesce a leggerlo, non si tocca.
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
+  const [entriesError, setEntriesError] = useState(false);
+  // "Ho dimenticato il PIN": schermata con la chiave di recupero
+  const [recovering, setRecovering] = useState(false);
 
   // Conferma di salvataggio e premio dell'obiettivo settimanale
   const [receipt, setReceipt] = useState<{ id: number; title: string; subtitle?: string } | null>(null);
@@ -213,18 +221,27 @@ export default function App() {
       const stamp = Number(sessionStorage.getItem('resume_unlocked'));
       sessionStorage.removeItem('resume_unlocked');
       const age = Date.now() - stamp;
-      if (pinExists && Number.isFinite(stamp) && stamp > 0 && age >= 0 && age < 10_000) {
+      // Con la cifratura attiva la chiave dei dati sparisce con il ricaricamento: serve il PIN
+      if (pinExists && !vaultEnabled() && Number.isFinite(stamp) && stamp > 0 && age >= 0 && age < 10_000) {
         setIsUnlocked(true);
         setSessionStarted(true);
       }
     } catch { /* noop */ }
 
-    const savedEntries = localStorage.getItem('diary_entries');
-    if (savedEntries) {
-      try {
-        setEntries(JSON.parse(savedEntries));
-      } catch (e) {
-        console.error("Failed to parse entries", e);
+    // Senza cifratura il diario si legge subito. Con la cifratura si legge dopo lo sblocco (vedi sotto).
+    if (!vaultEnabled()) {
+      const savedEntries = localStorage.getItem('diary_entries');
+      if (!savedEntries) {
+        setEntriesLoaded(true);
+      } else {
+        try {
+          setEntries(JSON.parse(savedEntries));
+          setEntriesLoaded(true);
+        } catch (e) {
+          // Se non si legge, non si salva niente sopra: i dati restano dove sono
+          console.error("Failed to parse entries", e);
+          setEntriesError(true);
+        }
       }
     }
 
@@ -311,7 +328,8 @@ export default function App() {
   const reloadForUpdate = () => {
     // Il flag di ripresa si salva solo se l'app è davvero sbloccata in questo momento,
     // altrimenti un aggiornamento arrivato sulla schermata del PIN la aggirerebbe.
-    if (isUnlockedRef.current) {
+    // Con la cifratura attiva non si può: la chiave dei dati sparisce con il ricaricamento.
+    if (isUnlockedRef.current && !vaultEnabled()) {
       try { sessionStorage.setItem('resume_unlocked', String(Date.now())); } catch { /* noop */ }
     }
     window.location.reload();
@@ -347,7 +365,7 @@ export default function App() {
     markUpdateAttempt(targetId);
     hardUpdate(() => {
       // Resta sbloccata dopo il ricaricamento solo se lo era davvero (vedi reloadForUpdate)
-      if (isUnlockedRef.current) {
+      if (isUnlockedRef.current && !vaultEnabled()) {
         try { sessionStorage.setItem('resume_unlocked', String(Date.now())); } catch { /* noop */ }
       }
     });
@@ -454,10 +472,40 @@ export default function App() {
     navigate('/diary', { replace: true });
   }, [location.pathname, location.search, navigate]);
 
-  // Save entries to localStorage whenever they change
+  // Con la cifratura attiva il diario si legge dopo lo sblocco, quando la chiave è in memoria
   useEffect(() => {
-    safeSetItem('diary_entries', JSON.stringify(entries));
-  }, [entries]);
+    if (entriesLoaded || entriesError || !isUnlocked || !vaultEnabled() || !vaultUnlocked()) return;
+    let cancelled = false;
+    void readPrivate<DiaryEntry[]>('diary_entries').then(result => {
+      if (cancelled) return;
+      if (result.ok) {
+        setEntries(Array.isArray(result.value) ? result.value : []);
+        setEntriesLoaded(true);
+      } else {
+        setEntriesError(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isUnlocked, entriesLoaded, entriesError]);
+
+  // Il messaggio esce dopo lo sblocco: prima la schermata del PIN non ha la barra dei messaggi
+  useEffect(() => {
+    if (!entriesError || !isUnlocked) return;
+    toast.error('Non riesco a leggere i pensieri salvati', {
+      id: 'entries-unreadable',
+      description: 'Non ho cambiato niente. Se hai un backup, importalo da Impostazioni, Dati e backup.',
+      duration: Infinity,
+    });
+  }, [entriesError, isUnlocked]);
+
+  // Salva il diario a ogni modifica, ma solo dopo averlo letto: salvare l'elenco vuoto di
+  // partenza sopra quello vero lo cancellerebbe.
+  useEffect(() => {
+    if (!entriesLoaded) return;
+    void writePrivate('diary_entries', entries);
+  }, [entries, entriesLoaded]);
 
   const saveSettingsLocally = (
     reminders: boolean,
@@ -583,7 +631,18 @@ export default function App() {
 
   const shouldShowBanner = remindersEnabled && !checkedInToday && dismissedDate !== todayStr && currentTab !== 'checkin' && !showSettings;
 
+  /** Se il diario non è stato letto, salvare sopra rischierebbe di perderlo: meglio dirlo. */
+  const canWriteEntries = (): boolean => {
+    if (entriesLoaded) return true;
+    toast.error('Non posso salvare adesso', {
+      id: 'entries-not-ready',
+      description: 'Il diario non è stato letto, quindi non scrivo sopra. Riapri l\'app o importa un backup.',
+    });
+    return false;
+  };
+
   const handleSaveEntry = (newEntryData: Omit<DiaryEntry, 'id' | 'timestamp' | 'date' | 'time' | 'uid'>) => {
+    if (!canWriteEntries()) return;
     if (editingEntry) {
       const updatedEntries = entries.map(e =>
         e.id === editingEntry.id
@@ -591,7 +650,6 @@ export default function App() {
           : e
       );
       setEntries(updatedEntries);
-      safeSetItem('diary_entries', JSON.stringify(updatedEntries));
       setEditingEntry(null);
       showReceipt('Pensiero aggiornato');
     } else {
@@ -610,7 +668,6 @@ export default function App() {
 
       const updatedEntries = [newEntry, ...entries];
       setEntries(updatedEntries);
-      safeSetItem('diary_entries', JSON.stringify(updatedEntries));
 
       // Prevent the server from sending today's morning reminder.
       recordReminderActivity('checkin', localDateKey(now)).catch(error =>
@@ -638,6 +695,7 @@ export default function App() {
 
   /** Save/update the evening note for today. */
   const handleSaveEveningNote = (note: string) => {
+    if (!canWriteEntries()) return;
     const now = new Date();
     const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
     const todayEnd   = new Date(now); todayEnd.setHours(23, 59, 59, 999);
@@ -672,7 +730,6 @@ export default function App() {
     }
 
     setEntries(updatedEntries);
-    safeSetItem('diary_entries', JSON.stringify(updatedEntries));
     recordReminderActivity('evening-note', localDateKey(now)).catch(error =>
       console.warn('Unable to sync evening-note date for push reminders', error)
     );
@@ -682,6 +739,7 @@ export default function App() {
 
   /** Elimina un singolo pensiero. Lo stato viene salvato in localStorage dall'effetto su `entries`. */
   const handleDeleteEntry = (id: string) => {
+    if (!canWriteEntries()) return;
     setEntries(prev => prev.filter(e => e.id !== id));
     toast.success('Pensiero eliminato');
   };
@@ -691,6 +749,12 @@ export default function App() {
     const { valid, skipped } = parseBackup(raw);
     const { merged, added } = mergeEntries(entries, valid);
     if (added > 0) setEntries(merged);
+    // Se il diario non si leggeva, un backup importato lo sostituisce: da qui si può salvare di nuovo
+    if (entriesError && valid.length > 0) {
+      setEntriesError(false);
+      setEntriesLoaded(true);
+      toast.dismiss('entries-unreadable');
+    }
     return { added, skipped };
   };
 
@@ -721,10 +785,23 @@ export default function App() {
 
   // Primo accesso della sessione: finché non si inserisce il PIN l'app non viene nemmeno disegnata
   if (!isUnlocked && !sessionStarted) {
+    if (recovering) {
+      return (
+        <RecoveryReset
+          onCancel={() => setRecovering(false)}
+          onDone={() => {
+            setRecovering(false);
+            handleUnlocked();
+            setSessionStarted(true);
+          }}
+        />
+      );
+    }
     return (
       <PinLock
         isSetup={!hasPin}
         allowBiometric
+        onForgot={() => setRecovering(true)}
         onUnlock={() => {
           handleUnlocked();
           setSessionStarted(true);
@@ -785,7 +862,11 @@ export default function App() {
       <Routes>
         <Route path="/" element={
           <Home
-            onNavigateToDiary={() => navigate('/diary')}
+            onWriteNote={() => {
+              // "Scrivi nel diario" apre subito la scrittura. Se la chiudi torni in Home.
+              setEditingEntry(null);
+              setShowQuickJournal(true);
+            }}
             onOpenDiaryEntry={(entryId) => navigate('/diary', { state: { focusEntryId: entryId } })}
             onNavigateToCheckIn={() => navigate('/checkin')}
             onMotivationsClick={() => setShowMotivations(true)}
@@ -909,7 +990,17 @@ export default function App() {
       </div>
 
       {/* Blocco automatico o pulsante "Blocca": il PIN copre l'app, che resta com'era */}
-      {!isUnlocked && <PinLock allowBiometric onUnlock={handleUnlocked} />}
+      {!isUnlocked && (recovering ? (
+        <RecoveryReset
+          onCancel={() => setRecovering(false)}
+          onDone={() => {
+            setRecovering(false);
+            handleUnlocked();
+          }}
+        />
+      ) : (
+        <PinLock allowBiometric onForgot={() => setRecovering(true)} onUnlock={handleUnlocked} />
+      ))}
     </div>
   );
 }

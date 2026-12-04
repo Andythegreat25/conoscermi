@@ -8,6 +8,8 @@ export interface SecurityInput {
   /** true/false se il browser lo dice, null se non lo sa. */
   persisted: boolean | null;
   biometric: 'on' | 'off' | 'unavailable';
+  /** Cifratura di diario ed Echi sul dispositivo. */
+  encryption?: 'on' | 'off' | 'unavailable';
   entryCount: number;
 }
 
@@ -24,7 +26,7 @@ export interface SecurityRow {
 const DAY_MS = 86_400_000;
 
 /** Lo stato della sicurezza, usato dal Centro sicurezza e dal menu delle impostazioni. */
-export function securitySummary({ autoLock, persisted, biometric, entryCount }: SecurityInput) {
+export function securitySummary({ autoLock, persisted, biometric, encryption = 'unavailable', entryCount }: SecurityInput) {
   const now = Date.now();
   const backup = lastBackupAt();
   const failed = failedSinceUnlock();
@@ -80,7 +82,14 @@ export function securitySummary({ autoLock, persisted, biometric, entryCount }: 
     level: failed > 0 ? 'warn' : 'info',
   };
 
-  const rows = [pinRow, lockRow, storageRow, backupRow, phoneRow, accessRow, failedRow];
+  // La cifratura è una scelta: se è attiva si vede il segno verde, se no resta un'informazione
+  const encryptionRow: SecurityRow = {
+    label: 'Cifratura dei dati',
+    value: encryption === 'on' ? 'Attiva' : encryption === 'off' ? 'Non attiva' : 'Non disponibile su questo telefono',
+    level: encryption === 'on' ? 'ok' : 'info',
+  };
+
+  const rows = [pinRow, lockRow, storageRow, backupRow, encryptionRow, phoneRow, accessRow, failedRow];
   const counted = rows.filter(r => r.counted);
   const okCount = counted.filter(r => r.level === 'ok').length;
   const allGood = okCount === counted.length && failed === 0;

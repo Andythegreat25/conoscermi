@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Lock, Check, X, ShieldCheck, Fingerprint } from 'lucide-react';
 import { useScrollLock } from '../utils/useScrollLock';
 import { isBiometricEnabled, unlockWithBiometric } from '../utils/biometric';
+import { vaultEnabled, vaultUnlocked, unlockVaultWithPin } from '../utils/vault';
 import {
   savePin,
   verifyPin,
@@ -11,8 +12,11 @@ import {
 } from '../utils/pin';
 
 interface PinLockProps {
-  onUnlock: (method?: 'pin' | 'biometric') => void;
+  /** Con il PIN riuscito arriva anche il PIN digitato: serve a chi deve ricifrare qualcosa. */
+  onUnlock: (method?: 'pin' | 'biometric', pin?: string) => void;
   isSetup?: boolean;
+  /** Se presente (e la cifratura è attiva) compare "Ho dimenticato il PIN". */
+  onForgot?: () => void;
   /** Offre lo sblocco con impronta o volto, se attivato. Solo per entrare nell'app, mai per le verifiche. */
   allowBiometric?: boolean;
   /** Titolo e testo alternativi, per usare la schermata come verifica del PIN attuale. */
@@ -28,7 +32,7 @@ function formatPause(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, title, subtitle, onCancel }: PinLockProps) {
+export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, onForgot, title, subtitle, onCancel }: PinLockProps) {
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
@@ -58,7 +62,9 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, tit
 
   // Sblocco con il telefono: parte da solo una volta, poi resta il pulsante per riprovare.
   // Se non va (annullato, impronta non riconosciuta) si usa il PIN, che c'è sempre.
-  const bioAvailable = allowBiometric && !isSetup && isBiometricEnabled();
+  // Con la cifratura attiva l'impronta non basta ad aprire i dati da zero (non dà il PIN):
+  // si può usare solo quando la chiave è già in memoria, cioè dopo un blocco automatico.
+  const bioAvailable = allowBiometric && !isSetup && isBiometricEnabled() && (!vaultEnabled() || vaultUnlocked());
   const bioTriedRef = useRef(false);
   const tryBiometric = async () => {
     if (busyRef.current) return;
@@ -106,9 +112,18 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, tit
             setPin('');
             setStep('confirm');
           } else if (pin === confirmPin) {
-            await savePin(pin);
+            try {
+              await savePin(pin);
+            } catch (error) {
+              console.error('PIN non salvato', error);
+              setError('Non riesco a salvare il nuovo PIN. Riprova.');
+              setPin('');
+              setConfirmPin('');
+              setStep('enter');
+              return;
+            }
             registerPinSuccess();
-            onUnlockRef.current();
+            onUnlockRef.current('pin', pin);
           } else {
             setError('I PIN non corrispondono. Riprova.');
             setPin('');
@@ -118,8 +133,14 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, tit
         }
 
         if (await verifyPin(pin)) {
+          if (vaultEnabled() && !vaultUnlocked() && !(await unlockVaultWithPin(pin))) {
+            // Il PIN è giusto ma la chiave dei dati non si apre: resta la chiave di recupero
+            setPin('');
+            setError('Il PIN è giusto ma non riesco ad aprire i dati. Usa la chiave di recupero.');
+            return;
+          }
           registerPinSuccess();
-          onUnlockRef.current('pin');
+          onUnlockRef.current('pin', pin);
         } else {
           const pause = registerPinFailure();
           setPin('');
@@ -155,12 +176,12 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, tit
           </div>
           <h2 className="text-2xl font-black text-on-surface tracking-tight">
             {isSetup
-              ? (step === 'enter' ? 'Imposta il tuo PIN' : 'Conferma il tuo PIN')
+              ? (step === 'enter' ? (title ?? 'Imposta il tuo PIN') : 'Conferma il tuo PIN')
               : (title ?? 'Bentornato')}
           </h2>
           <p className="text-on-surface-variant text-sm font-medium">
             {isSetup
-              ? 'Scegli un codice a 6 cifre per proteggere il tuo diario.'
+              ? (step === 'enter' ? (subtitle ?? 'Scegli un codice a 6 cifre per proteggere il tuo diario.') : 'Inseriscilo di nuovo per conferma.')
               : (subtitle ?? 'Inserisci il tuo codice per accedere.')}
           </p>
         </div>
@@ -240,7 +261,17 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, tit
           </button>
         )}
 
-        {onCancel && !isSetup && (
+        {onForgot && !isSetup && vaultEnabled() && (
+          <button
+            type="button"
+            onClick={onForgot}
+            className="block mx-auto text-on-surface-variant font-medium text-sm min-h-[44px] px-4 underline underline-offset-4"
+          >
+            Ho dimenticato il PIN
+          </button>
+        )}
+
+        {onCancel && (!isSetup || step === 'enter') && (
           <button
             onClick={onCancel}
             className="text-primary font-bold text-sm uppercase tracking-widest min-h-[44px] px-4"

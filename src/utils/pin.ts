@@ -10,6 +10,8 @@
  * può leggerli comunque.
  */
 
+import { vaultEnabled, vaultUnlocked, rewrapVaultPin } from './vault';
+
 const HASH_KEY = 'user_pin_hash';
 const SALT_KEY = 'user_pin_salt';
 const LEGACY_KEY = 'user_pin'; // PIN in chiaro delle versioni precedenti
@@ -63,6 +65,12 @@ export function isPinHashed(): boolean {
 }
 
 export async function savePin(pin: string): Promise<void> {
+  // Con la cifratura attiva la chiave dei dati va richiusa con il nuovo PIN, prima di salvarlo:
+  // se non riesce, il vecchio PIN resta valido e non si perde l'accesso ai dati.
+  if (vaultEnabled()) {
+    if (!vaultUnlocked()) throw new Error('VAULT_LOCKED');
+    await rewrapVaultPin(pin);
+  }
   if (!hasCrypto()) {
     // Contesti senza Web Crypto (per esempio http non locale): si resta sul formato semplice
     localStorage.setItem(LEGACY_KEY, pin);

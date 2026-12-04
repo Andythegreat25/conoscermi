@@ -9,7 +9,9 @@ import { CURRENT_BUILD } from '../utils/updates';
 import { wipeAllData } from '../utils/wipe';
 import { resizeImageToDataUrl } from '../utils/image';
 import { isStoragePersisted, markBackupDone } from '../utils/storage';
-import { removePin, hasPin, getAutoLockMinutes, setAutoLockMinutes } from '../utils/pin';
+import { hasPin, getAutoLockMinutes, setAutoLockMinutes } from '../utils/pin';
+import { vaultEnabled, vaultSupported, prepareVault, disableVault, regenerateRecoveryCode } from '../utils/vault';
+import { RecoveryKeyDialog } from './RecoveryKeyDialog';
 import {
   isBiometricSupported,
   isBiometricEnabled,
@@ -34,7 +36,8 @@ import { soundEnabled } from '../utils/feedback';
 interface PinGate {
   title: string;
   subtitle: string;
-  run: () => void;
+  /** Riceve il PIN appena digitato, per chi deve derivarne una chiave. */
+  run: (pin?: string) => void;
 }
 
 type Page = 'main' | 'security' | 'notifications' | 'goal' | 'appearance' | 'data' | 'about';
@@ -88,7 +91,15 @@ export function Settings({
   const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdown | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isUpdatingReminder, setIsUpdatingReminder] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<'clear' | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<'clear' | 'backup-first' | null>(null);
+  const [changingPin, setChangingPin] = useState(false);
+  const [vaultOn, setVaultOn] = useState(() => vaultEnabled());
+  const [recoveryFlow, setRecoveryFlow] = useState<{
+    code: string;
+    confirmLabel?: string;
+    onConfirm: () => Promise<void>;
+    onCancel?: () => void;
+  } | null>(null);
   const [pinGate, setPinGate] = useState<PinGate | null>(null);
   const [autoLock, setAutoLock] = useState<number>(() => getAutoLockMinutes());
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -196,9 +207,12 @@ export function Settings({
   };
 
   const handleExport = () => {
-    const entries = localStorage.getItem('diary_entries');
-    if (!entries) return;
-    const blob = new Blob([entries], { type: 'application/json' });
+    // Si esporta ciò che l'app ha in memoria: con la cifratura attiva il valore salvato è illeggibile
+    if (entries.length === 0) {
+      toast.error('Non ci sono pensieri da esportare');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(entries)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -214,10 +228,10 @@ export function Settings({
     setIsExportingPDF(true);
     try {
       const { jsPDF } = await import('jspdf');
-      const entriesStr = localStorage.getItem('diary_entries');
-      if (!entriesStr) return;
-
-      const entries: DiaryEntry[] = JSON.parse(entriesStr);
+      if (entries.length === 0) {
+        toast.error('Non ci sono pensieri da esportare');
+        return;
+      }
       const doc = new jsPDF();
 
       doc.setFontSize(22);
@@ -317,16 +331,14 @@ export function Settings({
     window.location.reload();
   };
 
-  const handleChangePin = () => {
-    removePin();
-    window.location.reload();
-  };
+  /** Cambia il PIN senza ricaricare: con la cifratura attiva la chiave dei dati deve restare in memoria. */
+  const handleChangePin = () => setChangingPin(true);
 
   /**
    * Chiede il PIN attuale prima di un'azione che porta fuori i dati o li cancella.
    * Così chi ha in mano il telefono già sbloccato non può esportare o cancellare il diario.
    */
-  const requirePin = (title: string, subtitle: string, run: () => void) => {
+  const requirePin = (title: string, subtitle: string, run: (pin?: string) => void) => {
     if (!hasPin()) {
       run(); // nessun PIN impostato: non c'è niente da verificare
       return;
@@ -361,6 +373,98 @@ export function Settings({
         description: 'La verifica è stata annullata o il telefono non l\'ha permessa.',
       });
     }
+  };
+
+  // ── Cifratura dei dati ───────────────────────────────────────────────────
+  const describeVaultError = (error: unknown): string => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'VAULT_STORAGE') return 'Non c\'è abbastanza spazio sul telefono. Non ho cambiato niente.';
+    if (code === 'VAULT_VERIFY') return 'Il controllo dei dati cifrati non è andato a buon fine. Non ho cambiato niente.';
+    return 'Non è andata a buon fine. Non ho cambiato niente.';
+  };
+
+  /** Dopo il PIN: prepara la cifratura, mostra la chiave di recupero e cifra solo quando l'hai salvata. */
+  const startEncryption = async (pin?: string) => {
+    if (!pin) {
+      toast.error('Imposta prima un PIN', { description: 'La cifratura usa il PIN per proteggere la chiave dei dati.' });
+      return;
+    }
+    toast.loading('Preparo la cifratura…', { id: 'vault' });
+    try {
+      const prepared = await prepareVault(pin);
+      toast.dismiss('vault');
+      setRecoveryFlow({
+        code: prepared.recoveryCode,
+        confirmLabel: 'Attiva la cifratura',
+        onCancel: () => setRecoveryFlow(null),
+        onConfirm: async () => {
+          try {
+            await prepared.commit();
+            setVaultOn(true);
+            setRecoveryFlow(null);
+            toast.success('Cifratura attivata', { description: 'Diario ed Echi ora sono cifrati su questo telefono.' });
+          } catch (error) {
+            console.error('Cifratura non attivata', error);
+            setRecoveryFlow(null);
+            toast.error('Cifratura non attivata', { description: describeVaultError(error) });
+          }
+        },
+      });
+    } catch (error) {
+      console.error('Cifratura non preparata', error);
+      toast.dismiss('vault');
+      toast.error('Cifratura non attivata', { description: describeVaultError(error) });
+    }
+  };
+
+  const handleEnableEncryption = () => {
+    // Prima un backup: se si perde tutto, almeno c'è una copia
+    if (entries.length > 0 && !lastBackupAt()) {
+      setPendingConfirm('backup-first');
+      return;
+    }
+    requirePin(
+      'Attiva la cifratura',
+      'Inserisci il PIN per continuare. Lo userò per proteggere la chiave dei dati.',
+      pin => void startEncryption(pin),
+    );
+  };
+
+  const handleDisableEncryption = () => {
+    requirePin(
+      'Disattiva la cifratura',
+      'Inserisci il PIN. I dati torneranno leggibili in chiaro su questo telefono.',
+      async () => {
+        try {
+          await disableVault();
+          setVaultOn(false);
+          toast.success('Cifratura disattivata');
+        } catch (error) {
+          console.error('Cifratura non disattivata', error);
+          toast.error('Cifratura non disattivata', { description: describeVaultError(error) });
+        }
+      },
+    );
+  };
+
+  const handleNewRecoveryKey = () => {
+    requirePin(
+      'Nuova chiave di recupero',
+      'Inserisci il PIN. La chiave di prima smetterà di funzionare.',
+      async () => {
+        try {
+          const code = await regenerateRecoveryCode();
+          setRecoveryFlow({
+            code,
+            confirmLabel: 'Fatto',
+            onConfirm: async () => setRecoveryFlow(null),
+          });
+        } catch (error) {
+          console.error('Chiave di recupero non rinnovata', error);
+          toast.error('Chiave non rinnovata', { description: describeVaultError(error) });
+        }
+      },
+    );
   };
 
   const handleAutoLockChange = (minutes: number) => {
@@ -400,6 +504,10 @@ export function Settings({
             biometricSupported={bioSupported}
             biometricOn={bioOn}
             onToggleBiometric={() => void handleBiometricToggle()}
+            encryption={!vaultSupported() ? 'unavailable' : vaultOn ? 'on' : 'off'}
+            onEnableEncryption={handleEnableEncryption}
+            onDisableEncryption={handleDisableEncryption}
+            onNewRecoveryKey={handleNewRecoveryKey}
             onChangePin={() => requirePin(
               'Cambia PIN',
               'Inserisci il PIN attuale per continuare. Poi ne sceglierai uno nuovo.',
@@ -469,6 +577,7 @@ export function Settings({
     autoLock,
     persisted,
     biometric: !bioSupported ? 'unavailable' : bioOn ? 'on' : 'off',
+    encryption: !vaultSupported() ? 'unavailable' : vaultOn ? 'on' : 'off',
     entryCount: entries.length,
   });
   const { streak } = streakDetails(entries);
@@ -623,13 +732,53 @@ export function Settings({
           title={pinGate.title}
           subtitle={pinGate.subtitle}
           onCancel={() => setPinGate(null)}
-          onUnlock={() => {
+          onUnlock={(_method, pin) => {
             const { run } = pinGate;
             setPinGate(null);
-            run();
+            run(pin);
           }}
         />
       )}
+
+      {/* Cambio PIN dentro l'app: si sceglie il nuovo PIN e la chiave dei dati viene richiusa con quello */}
+      {changingPin && (
+        <PinLock
+          isSetup
+          title="Scegli un nuovo PIN"
+          subtitle="Un codice a 6 cifre. Il vecchio smette di valere."
+          onCancel={() => setChangingPin(false)}
+          onUnlock={() => {
+            setChangingPin(false);
+            toast.success('PIN cambiato');
+          }}
+        />
+      )}
+
+      {/* La chiave di recupero: si mostra prima di cifrare, o quando se ne crea una nuova */}
+      {recoveryFlow && (
+        <RecoveryKeyDialog
+          code={recoveryFlow.code}
+          confirmLabel={recoveryFlow.confirmLabel}
+          onConfirm={recoveryFlow.onConfirm}
+          onCancel={recoveryFlow.onCancel}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingConfirm === 'backup-first'}
+        title="Prima fai un backup"
+        message="Con la cifratura attiva, se perdi il PIN e la chiave di recupero i pensieri non si riaprono più. Esporta prima un backup: ti chiederemo il PIN."
+        confirmLabel="Esporta ora"
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          setPendingConfirm(null);
+          requirePin(
+            'Esporta i dati',
+            'Inserisci il PIN per creare il backup. Il file conterrà tutti i tuoi pensieri, non protetti.',
+            handleExport,
+          );
+        }}
+      />
     </div>
   );
 }
