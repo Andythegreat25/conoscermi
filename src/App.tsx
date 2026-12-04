@@ -969,8 +969,11 @@ export default function App() {
       <Toaster position="top-center" richColors offset="calc(env(safe-area-inset-top) + 16px)" />
       <div
         className={`w-full max-w-[430px] relative min-h-dvh ${
-          // Nelle Impostazioni la barra in basso non c'è: niente spazio per lei, così non si scorre a vuoto
-          showSettings ? 'pb-[env(safe-area-inset-bottom)]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]'
+          // Impostazioni, scrittura e Motivazioni non hanno la barra in basso: niente spazio per lei,
+          // così la pagina non scorre a vuoto
+          showSettings || showQuickJournal || showMotivations
+            ? 'pb-[env(safe-area-inset-bottom)]'
+            : 'pb-[calc(7rem+env(safe-area-inset-bottom))]'
         }`}
         inert={!isUnlocked}
         aria-hidden={!isUnlocked ? true : undefined}

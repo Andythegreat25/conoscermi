@@ -182,7 +182,7 @@ export function Motivations({ onClose }: MotivationsProps) {
   const [heroQuote, bento1, bento2, wideQuote, bottom1, bottom2] = dailyQuotes;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-6">
       <section className="mb-8 flex justify-between items-start">
         <div>
           <h2 className="text-4xl font-extrabold tracking-tight text-primary mb-2">Motivazioni</h2>

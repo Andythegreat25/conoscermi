@@ -51,7 +51,7 @@ export function QuickJournal({ onSave, onBack, initialEntry }: QuickJournalProps
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 space-y-8 pb-12">
+    <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 space-y-6 pb-4">
       <header className="flex items-center justify-between mb-4">
         <button 
           onClick={onBack}
@@ -94,7 +94,7 @@ export function QuickJournal({ onSave, onBack, initialEntry }: QuickJournalProps
           autoFocus
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="w-full bg-surface-container-highest border-none rounded-2xl p-6 text-on-surface placeholder:text-on-surface-variant/40 focus:ring-2 focus:ring-primary/20 transition-all resize-none h-64 text-lg leading-relaxed"
+          className="w-full bg-surface-container-highest border-none rounded-2xl p-6 text-on-surface placeholder:text-on-surface-variant/40 focus:ring-2 focus:ring-primary/20 transition-all resize-none h-56 text-lg leading-relaxed"
           placeholder="Lascia fluire le tue parole..."
         />
       </section>
