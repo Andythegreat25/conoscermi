@@ -1,4 +1,5 @@
-import { ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Minus } from 'lucide-react';
+import { useState } from 'react';
+import { ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Minus, ChevronDown } from 'lucide-react';
 import { AUTO_LOCK_OPTIONS, hasPin, isPinHashed, failedSinceUnlock } from '../utils/pin';
 import { lastBackupAt, previousUnlockAt, timeAgo } from '../utils/security';
 
@@ -89,48 +90,65 @@ export function securitySummary({ autoLock, persisted, biometric, entryCount }: 
   return { rows, countedTotal: counted.length, okCount, allGood, toFix };
 }
 
+/** La scheda del Centro sicurezza: chiusa di default, con il riepilogo sempre visibile. Un tocco la apre. */
 export function SecurityCenter(props: SecurityInput) {
   const { rows, countedTotal, okCount, allGood } = securitySummary(props);
+  const [open, setOpen] = useState(false);
 
   return (
-    <div className="bg-surface-container p-8 rounded-lg space-y-5">
-      <div className="flex items-start gap-3">
+    <div className="bg-surface-container rounded-lg overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        aria-controls="security-details"
+        className="w-full flex items-center gap-3 p-6 text-left hover:bg-surface-container-highest/40 active:bg-surface-container-highest/60 transition-colors"
+      >
         <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${allGood ? 'bg-secondary/15 text-secondary' : 'bg-tertiary/15 text-tertiary'}`}>
           {allGood ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h3 className="font-bold text-lg text-on-surface">Centro sicurezza</h3>
           <p className="text-sm text-on-surface-variant">
             {allGood
               ? `Tutto in ordine: ${okCount} controlli su ${countedTotal}.`
-              : `${okCount} controlli su ${countedTotal} in ordine. Guarda cosa si può sistemare.`}
+              : `${okCount} controlli su ${countedTotal} in ordine. Tocca per i dettagli.`}
           </p>
         </div>
-      </div>
+        <ChevronDown
+          size={22}
+          aria-hidden="true"
+          className={`text-outline-variant shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
 
-      <ul className="space-y-1" aria-label="Stato della sicurezza">
-        {rows.map(row => (
-          <li key={row.label} className="flex items-start gap-3 py-2.5 border-t border-outline-variant/20 first:border-t-0">
-            <span className="mt-0.5 shrink-0" aria-hidden="true">
-              {row.level === 'ok' ? (
-                <CheckCircle2 size={18} className="text-secondary" />
-              ) : row.level === 'warn' ? (
-                <AlertTriangle size={18} className="text-tertiary" />
-              ) : (
-                <Minus size={18} className="text-outline" />
-              )}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-on-surface">{row.label}</p>
-              <p className={`text-sm tabular-nums ${row.level === 'warn' ? 'text-tertiary font-medium' : 'text-on-surface-variant'}`}>{row.value}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <div id="security-details" className="px-6 pb-6 space-y-5 animate-in fade-in slide-in-from-top-2 duration-200">
+          <ul className="space-y-1" aria-label="Stato della sicurezza">
+            {rows.map(row => (
+              <li key={row.label} className="flex items-start gap-3 py-2.5 border-t border-outline-variant/20">
+                <span className="mt-0.5 shrink-0" aria-hidden="true">
+                  {row.level === 'ok' ? (
+                    <CheckCircle2 size={18} className="text-secondary" />
+                  ) : row.level === 'warn' ? (
+                    <AlertTriangle size={18} className="text-tertiary" />
+                  ) : (
+                    <Minus size={18} className="text-outline" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-on-surface">{row.label}</p>
+                  <p className={`text-sm tabular-nums ${row.level === 'warn' ? 'text-tertiary font-medium' : 'text-on-surface-variant'}`}>{row.value}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
 
-      <p className="text-xs text-on-surface-variant/80 leading-relaxed">
-        Il diario resta su questo dispositivo. Il PIN tiene fuori chi prende il telefono per pochi minuti, ma non cifra i dati.
-      </p>
+          <p className="text-xs text-on-surface-variant/80 leading-relaxed">
+            Il diario resta su questo dispositivo. Il PIN tiene fuori chi prende il telefono per pochi minuti, ma non cifra i dati.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

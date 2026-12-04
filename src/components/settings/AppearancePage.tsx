@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { ThemePreference } from '../../types';
-import { SubPage } from './ui';
+import { soundEnabled, hapticEnabled, setSoundEnabled, setHapticEnabled, previewChime, buzz } from '../../utils/feedback';
+import { SubPage, Toggle } from './ui';
 
 export const THEME_OPTIONS: { id: ThemePreference; label: string; short: string; hint: string }[] = [
   { id: 'light', label: 'Tema chiaro', short: 'Chiaro', hint: '' },
@@ -14,8 +16,26 @@ interface AppearancePageProps {
 }
 
 export function AppearancePage({ onBack, theme, onThemeChange }: AppearancePageProps) {
+  const [sound, setSound] = useState(() => soundEnabled());
+  const [haptic, setHaptic] = useState(() => hapticEnabled());
+
+  const toggleSound = () => {
+    const next = !sound;
+    setSound(next);
+    setSoundEnabled(next);
+    // Si sente subito com'è, dentro il tocco
+    if (next) previewChime();
+  };
+
+  const toggleHaptic = () => {
+    const next = !haptic;
+    setHaptic(next);
+    setHapticEnabled(next);
+    if (next) buzz(30);
+  };
+
   return (
-    <SubPage title="Aspetto" onBack={onBack}>
+    <SubPage title="Aspetto e suoni" onBack={onBack}>
       <div className="bg-surface-container p-6 rounded-lg space-y-3">
         {THEME_OPTIONS.map(option => (
           <button
@@ -37,6 +57,26 @@ export function AppearancePage({ onBack, theme, onThemeChange }: AppearancePageP
             </div>
           </button>
         ))}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-primary font-bold tracking-widest uppercase text-xs px-1">Conferme di salvataggio</p>
+        <div className="bg-surface-container rounded-2xl overflow-hidden divide-y divide-outline-variant/20">
+          <div className="flex items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <p className="font-bold text-on-surface">Suono</p>
+              <p className="text-sm text-on-surface-variant">Un rintocco morbido quando salvi. Su iPhone non si sente con il tasto silenzioso.</p>
+            </div>
+            <Toggle on={sound} onChange={toggleSound} label="Suono di conferma" />
+          </div>
+          <div className="flex items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <p className="font-bold text-on-surface">Vibrazione</p>
+              <p className="text-sm text-on-surface-variant">Un tocco breve, dove il telefono la supporta.</p>
+            </div>
+            <Toggle on={haptic} onChange={toggleHaptic} label="Vibrazione di conferma" />
+          </div>
+        </div>
       </div>
     </SubPage>
   );

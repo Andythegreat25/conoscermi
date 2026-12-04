@@ -72,6 +72,31 @@
   backdrop-filter: blur(24px) saturate(1.6);
 }
 
+/* Conferma di salvataggio: la scheda scende, resta, poi sfuma; la spunta si disegna */
+@keyframes receipt-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes receipt-out {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes check-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.receipt-card {
+  animation: receipt-in 0.35s ease-out both, receipt-out 0.4s ease-in 2s forwards;
+}
+.check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: check-draw 0.45s ease-out 0.2s forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-card { animation: receipt-out 0.4s ease-in 2s forwards; }
+  .check-draw { animation: none; stroke-dashoffset: 0; }
+}
+
 /* Modalità riservata: i testi dei pensieri si sfocano, un tocco li mostra */
 .private-text {
   transition: filter 0.2s ease;

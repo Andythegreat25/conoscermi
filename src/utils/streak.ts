@@ -15,12 +15,12 @@ import { DiaryEntry } from '../types';
 const DAY_MS = 86_400_000;
 
 /** Numero progressivo del giorno di calendario locale. Passa da UTC, quindi l'ora legale non pesa. */
-function dayNumber(d: Date): number {
+export function dayNumber(d: Date): number {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
 }
 
 /** Numero del lunedì della settimana a cui appartiene il giorno. */
-function weekOf(day: number): number {
+export function weekOf(day: number): number {
   const weekday = new Date(day * DAY_MS).getUTCDay(); // 0 = domenica
   return day - ((weekday + 6) % 7);
 }
@@ -33,7 +33,7 @@ export function weekdayName(day: number): string {
 }
 
 /** I giorni di calendario con almeno un check-in vero (le sole note serali non contano). */
-function checkinDays(entries: DiaryEntry[]): number[] {
+export function checkinDays(entries: DiaryEntry[]): number[] {
   const days = new Set<number>();
   for (const e of entries ?? []) {
     if (e.eveningNoteOnly) continue;

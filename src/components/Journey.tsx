@@ -3,6 +3,7 @@ import { PenSquare, Heart, Flame, Leaf, Award, Sprout, Trophy, Gem, Mountain, Tr
 import { DiaryEntry, Mood } from '../types';
 import { streakDetails, weekdayName } from '../utils/streak';
 import { weeklySummary, moodCalendar } from '../utils/insights';
+import { awardedCount } from '../utils/goal';
 
 interface JourneyProps {
   entries: DiaryEntry[];
@@ -51,6 +52,7 @@ export function Journey({ entries, onOpenDiaryEntry }: JourneyProps) {
   const totalDays = calculateTotalDays();
   const totalEntries = entries.length;
   const { streak, record: maxStreak, pauseDay, pauseAvailable } = streakDetails(entries);
+  const weeksAwarded = awardedCount();
 
   // Calculate "Sentita meglio" percentage
   const positiveMoods = entries.filter(e => e.mood === 'Meglio' || e.mood === 'Forte').length;
@@ -279,6 +281,21 @@ export function Journey({ entries, onOpenDiaryEntry }: JourneyProps) {
           </div>
         </section>
       )}
+
+      {/* Obiettivi settimanali raggiunti */}
+      <section className="bg-surface-container-low rounded-lg p-5 flex items-center gap-4">
+        <div className="w-10 h-10 rounded-full bg-secondary/15 flex items-center justify-center text-secondary shrink-0">
+          <Trophy size={20} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-bold uppercase tracking-widest text-secondary">Obiettivi settimanali</p>
+          <p className="font-bold text-on-surface tabular-nums">
+            {weeksAwarded === 0
+              ? 'Il primo premio ti aspetta'
+              : `${weeksAwarded} ${weeksAwarded === 1 ? 'settimana raggiunta' : 'settimane raggiunte'}`}
+          </p>
+        </div>
+      </section>
 
       {/* Milestones Section */}
       <section className="space-y-4">

@@ -1,4 +1,4 @@
-import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert, Target } from 'lucide-react';
 import { useState, useEffect, useRef, ChangeEvent } from 'react';
 import { toast } from 'sonner';
 import { DiaryEntry, ThemePreference } from '../types';
@@ -26,6 +26,9 @@ import { NotificationsPage } from './settings/NotificationsPage';
 import { AppearancePage, THEME_OPTIONS } from './settings/AppearancePage';
 import { DataPage, type StorageBreakdown } from './settings/DataPage';
 import { AboutPage } from './settings/AboutPage';
+import { GoalPage } from './settings/GoalPage';
+import { getWeeklyGoal, setWeeklyGoal, awardedCount } from '../utils/goal';
+import { soundEnabled } from '../utils/feedback';
 
 /** Un'azione delicata che parte solo dopo aver inserito il PIN attuale. */
 interface PinGate {
@@ -34,7 +37,7 @@ interface PinGate {
   run: () => void;
 }
 
-type Page = 'main' | 'security' | 'notifications' | 'appearance' | 'data' | 'about';
+type Page = 'main' | 'security' | 'notifications' | 'goal' | 'appearance' | 'data' | 'about';
 
 interface SettingsProps {
   onBack: () => void;
@@ -80,6 +83,7 @@ export function Settings({
   onImportEntries
 }: SettingsProps) {
   const [page, setPage] = useState<Page>('main');
+  const [goal, setGoal] = useState<number>(() => getWeeklyGoal());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdown | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -418,6 +422,18 @@ export function Settings({
             busy={isUpdatingReminder}
           />
         );
+      case 'goal':
+        return (
+          <GoalPage
+            onBack={goMain}
+            goal={goal}
+            onGoalChange={g => {
+              setGoal(g);
+              setWeeklyGoal(g);
+            }}
+            awarded={awardedCount()}
+          />
+        );
       case 'appearance':
         return <AppearancePage onBack={goMain} theme={theme} onThemeChange={onThemeChange} />;
       case 'data':
@@ -562,7 +578,13 @@ export function Settings({
           onClick={() => setPage('security')}
         />
         <SettingsRow icon={Bell} title="Notifiche" subtitle={notificationsSubtitle} onClick={() => setPage('notifications')} />
-        <SettingsRow icon={Palette} title="Aspetto" subtitle={themeLabel} onClick={() => setPage('appearance')} />
+        <SettingsRow icon={Target} title="Obiettivo settimanale" subtitle={`${goal} check-in a settimana`} onClick={() => setPage('goal')} />
+        <SettingsRow
+          icon={Palette}
+          title="Aspetto e suoni"
+          subtitle={`${themeLabel} · suoni ${soundEnabled() ? 'attivi' : 'spenti'}`}
+          onClick={() => setPage('appearance')}
+        />
         <SettingsRow icon={Database} title="Dati e backup" subtitle={dataSubtitle} onClick={() => setPage('data')} />
         <SettingsRow
           icon={Info}

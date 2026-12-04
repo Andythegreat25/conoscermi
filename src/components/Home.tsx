@@ -3,6 +3,7 @@ import { Mood, DiaryEntry } from '../types';
 import { useMemo } from 'react';
 import { streakDetails, hasCheckedInToday } from '../utils/streak';
 import { findTimeCapsule } from '../utils/insights';
+import { WeeklyGoalCard } from './WeeklyGoalCard';
 
 interface HomeProps {
   onNavigateToDiary: () => void;
@@ -148,6 +149,8 @@ export function Home({
           Come mi sento?
         </button>
       </section>
+
+      <WeeklyGoalCard entries={entries} />
 
       {/* Promemoria di backup: i pensieri stanno solo su questo dispositivo */}
       {backupReminder && onOpenBackup && (

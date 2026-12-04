@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useMemo, lazy, Suspense, Fragment } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { TopBar } from './components/TopBar';
 import { BottomNav, Tab } from './components/BottomNav';
@@ -22,7 +22,11 @@ import { Toaster, toast } from 'sonner';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshCw } from 'lucide-react';
 import { saveReminderSettings, saveEveningReminderSettings } from './utils/db';
-import { hasCheckedInToday } from './utils/streak';
+import { hasCheckedInToday, streakDetails } from './utils/streak';
+import { claimAward, dedicationFor, getWeeklyGoal } from './utils/goal';
+import { playSaveChime, playAwardChime, buzz } from './utils/feedback';
+import { SaveReceipt } from './components/SaveReceipt';
+import { GoalAward } from './components/GoalAward';
 import { parseBackup, mergeEntries } from './utils/backup';
 import { hasPin as readHasPin, getAutoLockMinutes } from './utils/pin';
 import { recordUnlock } from './utils/security';
@@ -86,6 +90,15 @@ export default function App() {
   const [showQuickJournal, setShowQuickJournal] = useState(false);
   const [showEveningNote, setShowEveningNote] = useState(false);
   const [showBreathing, setShowBreathing] = useState(false);
+
+  // Conferma di salvataggio e premio dell'obiettivo settimanale
+  const [receipt, setReceipt] = useState<{ id: number; title: string; subtitle?: string } | null>(null);
+  const [award, setAward] = useState<{ number: number; goal: number; dedication: string } | null>(null);
+  const showReceipt = (title: string, subtitle?: string) => {
+    setReceipt({ id: Date.now(), title, subtitle });
+    playSaveChime();
+    buzz(30);
+  };
 
   // Modalità riservata: i testi dei pensieri si sfocano, si leggono toccandoli.
   // Utile se guardi l'app con qualcuno vicino. Il blur lo fa il CSS sulla classe "private-text".
@@ -580,6 +593,7 @@ export default function App() {
       setEntries(updatedEntries);
       safeSetItem('diary_entries', JSON.stringify(updatedEntries));
       setEditingEntry(null);
+      showReceipt('Pensiero aggiornato');
     } else {
       const now = new Date();
       const dateOpts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
@@ -602,6 +616,18 @@ export default function App() {
       recordReminderActivity('checkin', localDateKey(now)).catch(error =>
         console.warn('Unable to sync check-in date for push reminders', error)
       );
+
+      // Se con questo salvataggio l'obiettivo della settimana è raggiunto, al posto della
+      // semplice conferma arriva il premio con la dedica.
+      const claim = claimAward(updatedEntries, now);
+      if (claim) {
+        setAward({ number: claim.number, goal: getWeeklyGoal(), dedication: dedicationFor(claim.number) });
+        playAwardChime();
+        buzz([40, 80, 40, 80, 120]);
+      } else {
+        const { streak } = streakDetails(updatedEntries, now);
+        showReceipt('Salvato', streak > 0 ? `Giorno ${streak}` : undefined);
+      }
     }
     // Chiude la tastiera, che altrimenti può restare aperta e bloccare lo scroll su mobile
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -651,7 +677,7 @@ export default function App() {
       console.warn('Unable to sync evening-note date for push reminders', error)
     );
     setShowEveningNote(false);
-    toast.success('Nota serale salvata 🌙');
+    showReceipt('Nota serale salvata');
   };
 
   /** Elimina un singolo pensiero. Lo stato viene salvato in localStorage dall'effetto su `entries`. */
@@ -857,6 +883,21 @@ export default function App() {
           <Suspense fallback={null}>
             <Breathing onClose={() => setShowBreathing(false)} />
           </Suspense>
+        )}
+
+        {receipt && !award && (
+          <Fragment key={receipt.id}>
+            <SaveReceipt title={receipt.title} subtitle={receipt.subtitle} onDone={() => setReceipt(null)} />
+          </Fragment>
+        )}
+
+        {award && (
+          <GoalAward
+            number={award.number}
+            goal={award.goal}
+            dedication={award.dedication}
+            onClose={() => setAward(null)}
+          />
         )}
 
         {!showSettings && !showQuickJournal && !showMotivations && (
