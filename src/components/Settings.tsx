@@ -1,15 +1,15 @@
-import { Palette, Cloud, Database, Download, Upload, Trash2, Leaf, ArrowLeft, Bell, Smartphone, Lock, Key, RefreshCw, Camera, FileText, Moon } from 'lucide-react';
+import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { useState, useEffect, useRef, ChangeEvent } from 'react';
 import { toast } from 'sonner';
 import { DiaryEntry, ThemePreference } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PinLock } from './PinLock';
 import { DefaultAvatar } from './DefaultAvatar';
-import { CURRENT_BUILD, formatBuildTime } from '../utils/updates';
+import { CURRENT_BUILD } from '../utils/updates';
 import { wipeAllData } from '../utils/wipe';
 import { resizeImageToDataUrl } from '../utils/image';
 import { isStoragePersisted, markBackupDone } from '../utils/storage';
-import { removePin, hasPin, AUTO_LOCK_OPTIONS, getAutoLockMinutes, setAutoLockMinutes } from '../utils/pin';
+import { removePin, hasPin, getAutoLockMinutes, setAutoLockMinutes } from '../utils/pin';
 import {
   isBiometricSupported,
   isBiometricEnabled,
@@ -17,7 +17,15 @@ import {
   saveBiometric,
   disableBiometric,
 } from '../utils/biometric';
-import { SecurityCenter } from './SecurityCenter';
+import { streakDetails } from '../utils/streak';
+import { lastBackupAt, timeAgo } from '../utils/security';
+import { securitySummary } from './SecurityCenter';
+import { SettingsGroup, SettingsRow } from './settings/ui';
+import { SecurityPage } from './settings/SecurityPage';
+import { NotificationsPage } from './settings/NotificationsPage';
+import { AppearancePage, THEME_OPTIONS } from './settings/AppearancePage';
+import { DataPage, type StorageBreakdown } from './settings/DataPage';
+import { AboutPage } from './settings/AboutPage';
 
 /** Un'azione delicata che parte solo dopo aver inserito il PIN attuale. */
 interface PinGate {
@@ -26,13 +34,7 @@ interface PinGate {
   run: () => void;
 }
 
-interface StorageBreakdown {
-  total: string;
-  diary: string;
-  avatar: string;
-  settings: string;
-  entryCount: number;
-}
+type Page = 'main' | 'security' | 'notifications' | 'appearance' | 'data' | 'about';
 
 interface SettingsProps {
   onBack: () => void;
@@ -55,6 +57,8 @@ interface SettingsProps {
   onImportEntries: (raw: unknown) => { added: number; skipped: number };
 }
 
+const hh = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+
 export function Settings({
   onBack,
   remindersEnabled,
@@ -75,6 +79,7 @@ export function Settings({
   entries,
   onImportEntries
 }: SettingsProps) {
+  const [page, setPage] = useState<Page>('main');
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdown | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -92,7 +97,11 @@ export function Settings({
     void isBiometricSupported().then(setBioSupported);
   }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const importInputRef = useRef<HTMLInputElement>(null);
+
+  // Cambiando pagina si riparte dall'alto
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -371,14 +380,101 @@ export function Settings({
     fileInputRef.current?.click();
   };
 
-  const hourOptions = Array.from({ length: 17 }, (_, i) => i + 7);
+  const goMain = () => setPage('main');
 
-  return (
-    <div className="animate-in fade-in slide-in-from-right-8 duration-300 space-y-10 pb-12">
-      <div className="flex items-center justify-between mb-8">
+  // ── Pagine interne ───────────────────────────────────────────────────────
+  const renderPage = () => {
+    switch (page) {
+      case 'security':
+        return (
+          <SecurityPage
+            onBack={goMain}
+            autoLock={autoLock}
+            onAutoLockChange={handleAutoLockChange}
+            persisted={persisted}
+            entryCount={entries.length}
+            biometricSupported={bioSupported}
+            biometricOn={bioOn}
+            onToggleBiometric={() => void handleBiometricToggle()}
+            onChangePin={() => requirePin(
+              'Cambia PIN',
+              'Inserisci il PIN attuale per continuare. Poi ne sceglierai uno nuovo.',
+              handleChangePin,
+            )}
+          />
+        );
+      case 'notifications':
+        return (
+          <NotificationsPage
+            onBack={goMain}
+            morningOn={remindersEnabled}
+            onToggleMorning={() => void handleToggle()}
+            morningHour={reminderHour}
+            onMorningHour={onReminderHourChange}
+            eveningOn={eveningReminderEnabled}
+            onToggleEvening={() => void handleToggleEvening()}
+            eveningHour={eveningReminderHour}
+            onEveningHour={onEveningReminderHourChange}
+            busy={isUpdatingReminder}
+          />
+        );
+      case 'appearance':
+        return <AppearancePage onBack={goMain} theme={theme} onThemeChange={onThemeChange} />;
+      case 'data':
+        return (
+          <DataPage
+            onBack={goMain}
+            storage={storageBreakdown}
+            persisted={persisted}
+            isExportingPDF={isExportingPDF}
+            onExportPDF={() => requirePin(
+              'Esporta il diario',
+              'Inserisci il PIN per creare il PDF. Il file conterrà tutti i tuoi pensieri.',
+              handleExportPDF,
+            )}
+            onExportJson={() => requirePin(
+              'Esporta i dati',
+              'Inserisci il PIN per creare il backup. Il file conterrà tutti i tuoi pensieri, non protetti.',
+              handleExport,
+            )}
+            onImport={handleImport}
+            onClearAll={() => setPendingConfirm('clear')}
+          />
+        );
+      case 'about':
+        return <AboutPage onBack={goMain} onCheckUpdates={onCheckUpdates} isCheckingUpdates={isCheckingUpdates} />;
+      default:
+        return null;
+    }
+  };
+
+  // ── Menu principale ──────────────────────────────────────────────────────
+  const security = securitySummary({
+    autoLock,
+    persisted,
+    biometric: !bioSupported ? 'unavailable' : bioOn ? 'on' : 'off',
+    entryCount: entries.length,
+  });
+  const { streak } = streakDetails(entries);
+  const backupAt = lastBackupAt();
+
+  const securitySubtitle = `PIN ${hasPin() ? 'attivo' : 'non impostato'}${bioOn ? ' · sblocco con il telefono' : ''}`;
+  const notificationsSubtitle =
+    remindersEnabled || eveningReminderEnabled
+      ? [remindersEnabled && `Mattina ${hh(reminderHour)}`, eveningReminderEnabled && `Sera ${hh(eveningReminderHour)}`]
+          .filter(Boolean)
+          .join(' · ')
+      : 'Spente';
+  const themeLabel = THEME_OPTIONS.find(o => o.id === theme)?.short ?? '';
+  const dataSubtitle = `${entries.length} ${entries.length === 1 ? 'pensiero' : 'pensieri'} · ${backupAt ? `backup ${timeAgo(backupAt)}` : 'nessun backup'}`;
+
+  const renderMain = () => (
+    <div className="animate-in fade-in duration-300 space-y-6 pb-12">
+      <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button
             onClick={onBack}
+            aria-label="Chiudi le impostazioni"
             className="p-2 -ml-2 text-primary hover:bg-surface-container/50 transition-colors active:scale-95 duration-200 rounded-full"
           >
             <ArrowLeft size={24} />
@@ -394,372 +490,93 @@ export function Settings({
         </button>
       </div>
 
-      <section className="space-y-2">
-        <p className="text-primary font-bold tracking-widest uppercase text-xs">Il tuo spazio</p>
-        <div className="flex items-center gap-6">
-          <div className="relative group">
-            <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-primary/20 bg-surface-container-highest shrink-0">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Profilo" className="w-full h-full object-cover" />
-              ) : (
-                <DefaultAvatar />
-              )}
-            </div>
-            <button
-              onClick={triggerAvatarUpload}
-              className="absolute -bottom-2 -right-2 w-8 h-8 bg-primary text-on-primary rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
-            >
-              <Camera size={16} />
-            </button>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleAvatarUpload}
-              accept="image/*"
-              className="hidden"
-            />
+      {/* Profilo */}
+      <section className="flex items-center gap-5 pt-2">
+        <div className="relative shrink-0">
+          <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-primary/20 bg-surface-container-highest">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Profilo" className="w-full h-full object-cover" />
+            ) : (
+              <DefaultAvatar />
+            )}
           </div>
-          <div className="space-y-1">
-            <h2 className="text-3xl font-extrabold tracking-tight text-on-surface">Conoscermi</h2>
-            <p className="text-on-surface-variant leading-relaxed">
-              Personalizza il tuo percorso e gestisci i tuoi dati locali.
-            </p>
-          </div>
+          <button
+            onClick={triggerAvatarUpload}
+            aria-label="Cambia foto profilo"
+            className="absolute -bottom-2 -right-2 w-8 h-8 bg-primary text-on-primary rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+          >
+            <Camera size={16} />
+          </button>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleAvatarUpload}
+            accept="image/*"
+            className="hidden"
+          />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-3xl font-extrabold tracking-tight text-on-surface">Conoscermi</h2>
+          <p className="text-on-surface-variant tabular-nums">
+            {entries.length} {entries.length === 1 ? 'pensiero' : 'pensieri'}
+            {streak > 0 && ` · serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}`}
+          </p>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6">
-        {/* App Install */}
-        {deferredPrompt && (
-          <div className="bg-primary-container p-8 rounded-lg space-y-4">
-            <div className="flex items-center gap-3 text-on-primary-container">
-              <Smartphone size={24} />
-              <h3 className="font-bold text-lg">Installa App</h3>
-            </div>
-            <p className="text-sm text-on-primary-container/80 leading-relaxed">
-              Installa Conoscermi sul tuo dispositivo per un accesso più rapido e un'esperienza migliore.
-            </p>
-            <button
-              onClick={handleInstallClick}
-              className="w-full bg-primary text-on-primary font-bold py-3 rounded-full hover:opacity-90 transition-opacity active:scale-95"
-            >
-              Installa Ora
-            </button>
-          </div>
-        )}
+      {/* Stato della sicurezza, a colpo d'occhio */}
+      <button
+        onClick={() => setPage('security')}
+        className={`w-full flex items-center gap-3 px-5 py-4 rounded-2xl text-left transition-colors active:scale-[0.99] ${
+          security.allGood ? 'bg-secondary/10 hover:bg-secondary/15' : 'bg-tertiary/10 hover:bg-tertiary/15'
+        }`}
+      >
+        <span className={security.allGood ? 'text-secondary' : 'text-tertiary'}>
+          {security.allGood ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}
+        </span>
+        <span className="flex-1 min-w-0 font-bold text-on-surface">
+          {security.allGood
+            ? 'Sicurezza: tutto in ordine'
+            : `Sicurezza: ${security.toFix} ${security.toFix === 1 ? 'cosa da sistemare' : 'cose da sistemare'}`}
+        </span>
+        <ChevronRight size={20} className="text-outline-variant shrink-0" aria-hidden="true" />
+      </button>
 
-        <SecurityCenter
-          autoLock={autoLock}
-          persisted={persisted}
-          biometric={!bioSupported ? 'unavailable' : bioOn ? 'on' : 'off'}
-          entryCount={entries.length}
+      {deferredPrompt && (
+        <SettingsGroup>
+          <SettingsRow
+            icon={Smartphone}
+            title="Installa app"
+            subtitle="Accesso più rapido, anche offline"
+            onClick={() => void handleInstallClick()}
+          />
+        </SettingsGroup>
+      )}
+
+      <SettingsGroup>
+        <SettingsRow
+          icon={Key}
+          title="Sicurezza"
+          subtitle={securitySubtitle}
+          attention={!security.allGood}
+          onClick={() => setPage('security')}
         />
+        <SettingsRow icon={Bell} title="Notifiche" subtitle={notificationsSubtitle} onClick={() => setPage('notifications')} />
+        <SettingsRow icon={Palette} title="Aspetto" subtitle={themeLabel} onClick={() => setPage('appearance')} />
+        <SettingsRow icon={Database} title="Dati e backup" subtitle={dataSubtitle} onClick={() => setPage('data')} />
+        <SettingsRow
+          icon={Info}
+          title="Informazioni e aggiornamenti"
+          subtitle={`Versione ${CURRENT_BUILD.label}`}
+          onClick={() => setPage('about')}
+        />
+      </SettingsGroup>
+    </div>
+  );
 
-        {/* Security */}
-        <div className="bg-surface-container p-8 rounded-lg space-y-6">
-          <div className="flex items-center gap-3 text-primary">
-            <Key size={24} />
-            <h3 className="font-bold text-lg">Sicurezza</h3>
-          </div>
-          <button
-            onClick={() => requirePin(
-              'Cambia PIN',
-              'Inserisci il PIN attuale per continuare. Poi ne sceglierai uno nuovo.',
-              handleChangePin,
-            )}
-            className="w-full flex items-center justify-between p-4 rounded-xl bg-surface-container-lowest text-on-surface hover:bg-surface-container-highest transition-colors"
-          >
-            <span className="font-medium">Cambia PIN di accesso</span>
-            <ArrowLeft size={20} className="rotate-180 text-outline-variant" />
-          </button>
-          <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest">
-            <div className="min-w-0">
-              <p className="font-medium text-on-surface">Blocco automatico</p>
-              <p className="text-sm text-on-surface-variant">Chiede il PIN quando torni nell'app</p>
-            </div>
-            <select
-              value={autoLock}
-              onChange={e => handleAutoLockChange(Number(e.target.value))}
-              aria-label="Blocco automatico"
-              className="bg-surface-container-highest text-on-surface font-bold text-base px-3 py-2 rounded-xl border-0 focus:ring-2 focus:ring-primary outline-none shrink-0"
-            >
-              {AUTO_LOCK_OPTIONS.map(option => (
-                <option key={option.minutes} value={option.minutes}>{option.label}</option>
-              ))}
-            </select>
-          </div>
-          {bioSupported && (
-            <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest">
-              <div className="min-w-0">
-                <p className="font-medium text-on-surface">Sblocco con il telefono</p>
-                <p className="text-sm text-on-surface-variant">Impronta o volto al posto del PIN. Per esportare e cancellare serve sempre il PIN.</p>
-              </div>
-              <button
-                role="switch"
-                aria-checked={bioOn}
-                aria-label="Sblocco con il telefono"
-                onClick={() => void handleBiometricToggle()}
-                className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${bioOn ? 'bg-primary' : 'bg-outline-variant'}`}
-              >
-                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${bioOn ? 'translate-x-7' : 'translate-x-1'}`} />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Notifications */}
-        <div className="bg-surface-container p-8 rounded-lg space-y-6">
-          <div className="flex items-center gap-3 text-primary">
-            <Bell size={24} />
-            <h3 className="font-bold text-lg">Notifiche</h3>
-          </div>
-
-          {/* Morning reminder */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="pr-4">
-                <p className="font-medium text-on-surface">Promemoria Mattutino</p>
-                <p className="text-sm text-on-surface-variant">Check-in giornaliero</p>
-              </div>
-              <button
-                onClick={handleToggle}
-                disabled={isUpdatingReminder}
-                className={`w-12 h-6 rounded-full transition-colors relative shrink-0 disabled:opacity-50 ${remindersEnabled ? 'bg-primary' : 'bg-outline-variant'}`}
-              >
-                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${remindersEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
-              </button>
-            </div>
-            {remindersEnabled && (
-              <div className="flex items-center justify-between pt-2 border-t border-outline-variant/20">
-                <p className="text-sm text-on-surface-variant">Orario</p>
-                <select
-                  value={reminderHour}
-                  onChange={e => onReminderHourChange(Number(e.target.value))}
-                  className="bg-surface-container-highest text-on-surface font-bold text-base px-3 py-2 rounded-xl border-0 focus:ring-2 focus:ring-primary outline-none"
-                >
-                  {hourOptions.map(h => (
-                    <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className="border-t border-outline-variant/20 pt-4 space-y-3">
-            {/* Evening reminder */}
-            <div className="flex items-center justify-between">
-              <div className="pr-4 flex items-center gap-2">
-                <Moon size={16} className="text-tertiary shrink-0" />
-                <div>
-                  <p className="font-medium text-on-surface">Nota Serale</p>
-                  <p className="text-sm text-on-surface-variant">Riflessione di fine giornata</p>
-                </div>
-              </div>
-              <button
-                onClick={handleToggleEvening}
-                disabled={isUpdatingReminder}
-                className={`w-12 h-6 rounded-full transition-colors relative shrink-0 disabled:opacity-50 ${eveningReminderEnabled ? 'bg-tertiary' : 'bg-outline-variant'}`}
-              >
-                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${eveningReminderEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
-              </button>
-            </div>
-            {eveningReminderEnabled && (
-              <div className="flex items-center justify-between pt-2 border-t border-outline-variant/20">
-                <p className="text-sm text-on-surface-variant">Orario</p>
-                <select
-                  value={eveningReminderHour}
-                  onChange={e => onEveningReminderHourChange(Number(e.target.value))}
-                  className="bg-surface-container-highest text-on-surface font-bold text-base px-3 py-2 rounded-xl border-0 focus:ring-2 focus:ring-tertiary outline-none"
-                >
-                  {Array.from({ length: 7 }, (_, i) => i + 18).map(h => (
-                    <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Appearance */}
-        <div className="bg-surface-container p-8 rounded-lg space-y-6">
-          <div className="flex items-center gap-3 text-primary">
-            <Palette size={24} />
-            <h3 className="font-bold text-lg">Aspetto</h3>
-          </div>
-          <div className="space-y-3">
-            {([
-              { id: 'light', label: 'Tema Chiaro', hint: '' },
-              { id: 'dark', label: 'Tema Scuro', hint: '' },
-              { id: 'system', label: 'Automatico', hint: 'Segue le impostazioni del telefono' },
-            ] as { id: ThemePreference; label: string; hint: string }[]).map(option => (
-              <button
-                key={option.id}
-                onClick={() => onThemeChange(option.id)}
-                aria-pressed={theme === option.id}
-                className={`w-full flex items-center justify-between gap-4 p-4 min-h-[56px] rounded-xl transition-all text-left ${
-                  theme === option.id
-                    ? 'bg-surface-container-lowest text-on-surface border-2 border-primary shadow-sm'
-                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container-highest/50'
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block font-medium">{option.label}</span>
-                  {option.hint && <span className="block text-xs text-on-surface-variant font-normal">{option.hint}</span>}
-                </span>
-                <div className={`w-5 h-5 shrink-0 rounded-full border-2 ${theme === option.id ? 'border-primary bg-primary' : 'border-outline-variant'}`}>
-                  {theme === option.id && <div className="w-full h-full flex items-center justify-center"><div className="w-1.5 h-1.5 bg-on-primary rounded-full"></div></div>}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Connectivity */}
-        <div className="bg-secondary-container p-8 rounded-lg flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 text-secondary">
-              <Cloud size={24} />
-              <h3 className="font-bold text-lg">Connettività</h3>
-            </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-on-secondary/30 rounded-full w-fit">
-              <div className="w-2 h-2 rounded-full bg-secondary animate-pulse"></div>
-              <span className="text-xs font-bold text-on-secondary-container uppercase tracking-wider">Pronto Offline</span>
-            </div>
-            <p className="text-sm text-on-secondary-container leading-relaxed">
-              I tuoi dati restano con te anche quando il mondo svanisce.
-            </p>
-            <button
-              onClick={onCheckUpdates}
-              disabled={isCheckingUpdates}
-              className="w-full flex items-center justify-center gap-2 bg-secondary text-on-secondary font-bold py-3 rounded-full hover:opacity-90 transition-opacity active:scale-95 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <RefreshCw size={16} className={isCheckingUpdates ? 'animate-spin' : ''} />
-              {isCheckingUpdates ? 'Controllo in corso…' : 'Controlla aggiornamenti'}
-            </button>
-          </div>
-        </div>
-
-        {/* Privacy & Storage */}
-        <div className="bg-surface-container-low p-8 rounded-lg space-y-8">
-          <div className="flex flex-col justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-3 text-primary">
-                <Database size={24} />
-                <h3 className="font-bold text-xl">Privacy & Dati Locali</h3>
-              </div>
-              <p className="text-on-surface-variant text-sm leading-relaxed">
-                Diario, umore e note restano su questo dispositivo e non vengono mai inviati a nessuno.
-                Due funzioni usano un servizio esterno, ma solo se le attivi. I promemoria salvano su
-                un nostro servizio il collegamento per le notifiche, l'orario scelto e il fuso orario.
-                Gli Echi del Cuore inviano a Google (Gemini) il nome, alcuni messaggi di esempio della
-                chat importata e quello che scrivi nella chat.
-              </p>
-            </div>
-
-            {/* ── #10 Storage breakdown ─────────────────────────────────── */}
-            <div className="bg-surface-container-highest px-6 py-4 rounded-2xl">
-              <div className="flex flex-col items-end mb-3">
-                <span className="text-xs uppercase font-bold tracking-tighter text-on-surface-variant">Utilizzo totale</span>
-                <span className="text-2xl font-black text-primary">{storageBreakdown?.total ?? '...'}</span>
-              </div>
-              {storageBreakdown && (
-                <div className="space-y-2 border-t border-outline-variant/20 pt-3">
-                  <div className="flex justify-between text-xs text-on-surface-variant">
-                    <span>📓 Diario ({storageBreakdown.entryCount} voci)</span>
-                    <span className="font-bold">{storageBreakdown.diary}</span>
-                  </div>
-                  {parseFloat(storageBreakdown.avatar) > 0.1 && (
-                    <div className="flex justify-between text-xs text-on-surface-variant">
-                      <span>🖼️ Foto profilo</span>
-                      <span className="font-bold">{storageBreakdown.avatar}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-xs text-on-surface-variant">
-                    <span>⚙️ Impostazioni</span>
-                    <span className="font-bold">{storageBreakdown.settings}</span>
-                  </div>
-                  <div className="flex justify-between text-xs text-on-surface-variant">
-                    <span>🔒 Archiviazione protetta</span>
-                    <span className="font-bold">{persisted === null ? 'Non disponibile' : persisted ? 'Sì' : 'No'}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
-            <button
-              onClick={() => requirePin(
-                'Esporta il diario',
-                'Inserisci il PIN per creare il PDF. Il file conterrà tutti i tuoi pensieri.',
-                handleExportPDF,
-              )}
-              disabled={isExportingPDF}
-              className="flex items-center justify-center gap-3 bg-primary text-on-primary font-bold py-4 px-6 rounded-full hover:opacity-90 transition-all active:scale-95 disabled:opacity-50"
-            >
-              {isExportingPDF ? (
-                <RefreshCw size={20} className="animate-spin" />
-              ) : (
-                <FileText size={20} />
-              )}
-              Esporta Diario (PDF)
-            </button>
-            <button
-              onClick={() => requirePin(
-                'Esporta i dati',
-                'Inserisci il PIN per creare il backup. Il file conterrà tutti i tuoi pensieri, non protetti.',
-                handleExport,
-              )}
-              className="flex items-center justify-center gap-3 bg-surface-container-highest text-primary font-bold py-4 px-6 rounded-full hover:bg-outline-variant/20 transition-all active:scale-95"
-            >
-              <Download size={20} />
-              Esporta dati (JSON)
-            </button>
-            <button
-              onClick={() => importInputRef.current?.click()}
-              className="flex items-center justify-center gap-3 bg-surface-container-highest text-primary font-bold py-4 px-6 rounded-full hover:bg-outline-variant/20 transition-all active:scale-95"
-            >
-              <Upload size={20} />
-              Importa backup (JSON)
-            </button>
-            <input
-              type="file"
-              ref={importInputRef}
-              onChange={handleImport}
-              accept="application/json,.json"
-              className="hidden"
-            />
-            <button
-              onClick={() => setPendingConfirm('clear')}
-              className="flex items-center justify-center gap-3 bg-error-container text-error font-bold py-4 px-6 rounded-full hover:bg-error/10 transition-all active:scale-95"
-            >
-              <Trash2 size={20} />
-              Cancella tutto
-            </button>
-          </div>
-          <p className="text-center text-xs text-on-surface-variant/60 font-medium">
-            "Cancella tutto" elimina diario, impostazioni, PIN, chat degli Echi, preferiti e notifiche, anche dal servizio online. È permanente e non può essere annullata.
-          </p>
-        </div>
-
-        {/* About */}
-        <div className="py-12 px-8 flex flex-col items-center text-center space-y-4">
-          <div className="w-20 h-20 bg-gradient-to-br from-primary to-primary-soft rounded-3xl rotate-12 flex items-center justify-center shadow-lg">
-            <Leaf className="text-on-primary" size={36} />
-          </div>
-          <div className="space-y-1">
-            <h4 className="font-black text-xl tracking-tight">Conoscermi</h4>
-            <p className="text-sm font-medium text-on-surface-variant">Versione 1.2.0 (Aura Calma)</p>
-            <p className="text-xs text-on-surface-variant/70 tabular-nums">
-              Build {CURRENT_BUILD.label}
-              {formatBuildTime(CURRENT_BUILD.time) && ` · ${formatBuildTime(CURRENT_BUILD.time)}`}
-            </p>
-          </div>
-          <div className="pt-4 space-y-2">
-            <p className="text-primary italic font-medium">"Fatto con cura per il tuo percorso."</p>
-          </div>
-        </div>
-      </div>
+  return (
+    <div>
+      {page === 'main' ? renderMain() : renderPage()}
 
       <ConfirmDialog
         open={pendingConfirm === 'clear'}

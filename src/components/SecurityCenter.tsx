@@ -2,7 +2,7 @@ import { ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Minus } from 'lu
 import { AUTO_LOCK_OPTIONS, hasPin, isPinHashed, failedSinceUnlock } from '../utils/pin';
 import { lastBackupAt, previousUnlockAt, timeAgo } from '../utils/security';
 
-interface SecurityCenterProps {
+export interface SecurityInput {
   autoLock: number;
   /** true/false se il browser lo dice, null se non lo sa. */
   persisted: boolean | null;
@@ -12,7 +12,7 @@ interface SecurityCenterProps {
 
 type Level = 'ok' | 'warn' | 'info';
 
-interface Row {
+export interface SecurityRow {
   label: string;
   value: string;
   level: Level;
@@ -22,25 +22,26 @@ interface Row {
 
 const DAY_MS = 86_400_000;
 
-export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: SecurityCenterProps) {
+/** Lo stato della sicurezza, usato dal Centro sicurezza e dal menu delle impostazioni. */
+export function securitySummary({ autoLock, persisted, biometric, entryCount }: SecurityInput) {
   const now = Date.now();
   const backup = lastBackupAt();
   const failed = failedSinceUnlock();
   const previous = previousUnlockAt();
 
-  const pinRow: Row = !hasPin()
+  const pinRow: SecurityRow = !hasPin()
     ? { label: 'PIN di accesso', value: 'Non impostato', level: 'warn', counted: true }
     : isPinHashed()
       ? { label: 'PIN di accesso', value: 'Attivo e protetto', level: 'ok', counted: true }
       : { label: 'PIN di accesso', value: 'Da rinnovare: cambialo per proteggerlo meglio', level: 'warn', counted: true };
 
   const autoLockLabel = AUTO_LOCK_OPTIONS.find(o => o.minutes === autoLock)?.label ?? '';
-  const lockRow: Row =
+  const lockRow: SecurityRow =
     autoLock < 0
       ? { label: 'Blocco automatico', value: 'Mai: l\'app resta aperta', level: 'warn', counted: true }
       : { label: 'Blocco automatico', value: autoLockLabel, level: 'ok', counted: true };
 
-  const storageRow: Row =
+  const storageRow: SecurityRow =
     persisted === null
       ? { label: 'Archiviazione protetta', value: 'Non disponibile su questo telefono', level: 'info' }
       : persisted
@@ -49,7 +50,7 @@ export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: S
 
   // Il backup conta solo quando c'è qualcosa da perdere
   const backupStale = backup === null || now - backup >= 30 * DAY_MS;
-  const backupRow: Row =
+  const backupRow: SecurityRow =
     entryCount < 5
       ? { label: 'Ultimo backup', value: backup ? timeAgo(backup, now) : 'Non ancora, servirà con qualche pensiero in più', level: 'info' }
       : backup === null
@@ -58,13 +59,13 @@ export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: S
           ? { label: 'Ultimo backup', value: timeAgo(backup, now), level: 'warn', counted: true }
           : { label: 'Ultimo backup', value: timeAgo(backup, now), level: 'ok', counted: true };
 
-  const phoneRow: Row = {
+  const phoneRow: SecurityRow = {
     label: 'Sblocco con il telefono',
     value: biometric === 'on' ? 'Attivo' : biometric === 'off' ? 'Non attivo' : 'Non disponibile',
     level: 'info',
   };
 
-  const accessRow: Row = {
+  const accessRow: SecurityRow = {
     label: 'Accesso precedente',
     value: previous
       ? new Date(previous).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -72,7 +73,7 @@ export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: S
     level: 'info',
   };
 
-  const failedRow: Row = {
+  const failedRow: SecurityRow = {
     label: 'PIN sbagliati dall\'ultimo accesso',
     value: String(failed),
     level: failed > 0 ? 'warn' : 'info',
@@ -82,6 +83,14 @@ export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: S
   const counted = rows.filter(r => r.counted);
   const okCount = counted.filter(r => r.level === 'ok').length;
   const allGood = okCount === counted.length && failed === 0;
+  /** Quante cose guardare: controlli non in ordine, più i PIN sbagliati se ce ne sono. */
+  const toFix = counted.length - okCount + (failed > 0 ? 1 : 0);
+
+  return { rows, countedTotal: counted.length, okCount, allGood, toFix };
+}
+
+export function SecurityCenter(props: SecurityInput) {
+  const { rows, countedTotal, okCount, allGood } = securitySummary(props);
 
   return (
     <div className="bg-surface-container p-8 rounded-lg space-y-5">
@@ -93,8 +102,8 @@ export function SecurityCenter({ autoLock, persisted, biometric, entryCount }: S
           <h3 className="font-bold text-lg text-on-surface">Centro sicurezza</h3>
           <p className="text-sm text-on-surface-variant">
             {allGood
-              ? `Tutto in ordine: ${okCount} controlli su ${counted.length}.`
-              : `${okCount} controlli su ${counted.length} in ordine. Guarda cosa si può sistemare.`}
+              ? `Tutto in ordine: ${okCount} controlli su ${countedTotal}.`
+              : `${okCount} controlli su ${countedTotal} in ordine. Guarda cosa si può sistemare.`}
           </p>
         </div>
       </div>
