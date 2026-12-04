@@ -1,4 +1,4 @@
-import { Settings, Flower2 } from 'lucide-react';
+import { Settings, Flower2, Eye, EyeOff } from 'lucide-react';
 import { DefaultAvatar } from './DefaultAvatar';
 
 interface TopBarProps {
@@ -6,9 +6,11 @@ interface TopBarProps {
   onSettingsClick: () => void;
   onMotivationsClick: () => void;
   avatarUrl: string | null;
+  privacyMode: boolean;
+  onTogglePrivacy: () => void;
 }
 
-export function TopBar({ title, onSettingsClick, onMotivationsClick, avatarUrl }: TopBarProps) {
+export function TopBar({ title, onSettingsClick, onMotivationsClick, avatarUrl, privacyMode, onTogglePrivacy }: TopBarProps) {
   return (
     <header className="fixed top-0 w-full z-50 flex justify-center pointer-events-none">
       <div
@@ -35,12 +37,25 @@ export function TopBar({ title, onSettingsClick, onMotivationsClick, avatarUrl }
             </button>
           </div>
           <h1 className="font-bold tracking-tight text-lg text-primary truncate px-2">{title}</h1>
-          <div className="w-9 h-9 rounded-full overflow-hidden border border-outline-variant/40 bg-surface-container-highest shrink-0 mr-1">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="Profilo" className="w-full h-full object-cover" />
-            ) : (
-              <DefaultAvatar />
-            )}
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onTogglePrivacy}
+              aria-label="Modalità riservata"
+              aria-pressed={privacyMode}
+              className={`w-11 h-11 flex items-center justify-center rounded-full transition-[background-color,transform] duration-200 active:scale-95 shrink-0 ${
+                privacyMode ? 'bg-primary/15 text-primary' : 'text-primary hover:bg-primary/10'
+              }`}
+            >
+              {privacyMode ? <EyeOff size={22} /> : <Eye size={22} />}
+            </button>
+            <div className="w-9 h-9 rounded-full overflow-hidden border border-outline-variant/40 bg-surface-container-highest shrink-0 mr-1">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Profilo" className="w-full h-full object-cover" />
+              ) : (
+                <DefaultAvatar />
+              )}
+            </div>
           </div>
         </div>
       </div>

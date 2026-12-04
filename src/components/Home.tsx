@@ -248,7 +248,7 @@ export function Home({
               </div>
             </div>
             <div className="bg-white/40 dark:bg-black/20 backdrop-blur-sm rounded-xl p-4 border border-white/20">
-              <p className="text-on-surface font-medium italic leading-relaxed line-clamp-3">
+              <p className="private-text text-on-surface font-medium italic leading-relaxed line-clamp-3">
                 "{timeCapsuleEntry.entry.note || "Nessuna nota scritta quel giorno."}"
               </p>
               <div className="mt-3 flex items-center gap-2">

@@ -10,6 +10,14 @@ import { wipeAllData } from '../utils/wipe';
 import { resizeImageToDataUrl } from '../utils/image';
 import { isStoragePersisted, markBackupDone } from '../utils/storage';
 import { removePin, hasPin, AUTO_LOCK_OPTIONS, getAutoLockMinutes, setAutoLockMinutes } from '../utils/pin';
+import {
+  isBiometricSupported,
+  isBiometricEnabled,
+  createBiometricCredential,
+  saveBiometric,
+  disableBiometric,
+} from '../utils/biometric';
+import { SecurityCenter } from './SecurityCenter';
 
 /** Un'azione delicata che parte solo dopo aver inserito il PIN attuale. */
 interface PinGate {
@@ -77,6 +85,11 @@ export function Settings({
   const [persisted, setPersisted] = useState<boolean | null>(null);
   useEffect(() => {
     void isStoragePersisted().then(setPersisted);
+  }, []);
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioOn, setBioOn] = useState(() => isBiometricEnabled());
+  useEffect(() => {
+    void isBiometricSupported().then(setBioSupported);
   }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -308,6 +321,35 @@ export function Settings({
     setPinGate({ title, subtitle, run });
   };
 
+  /**
+   * Attiva o spegne lo sblocco con impronta o volto. Per attivarlo il telefono chiede prima la
+   * verifica (serve un tocco), poi si conferma con il PIN: solo allora la scelta si salva.
+   */
+  const handleBiometricToggle = async () => {
+    if (bioOn) {
+      disableBiometric();
+      setBioOn(false);
+      toast.success('Sblocco con il telefono disattivato');
+      return;
+    }
+    try {
+      const id = await createBiometricCredential();
+      requirePin(
+        'Attiva lo sblocco con il telefono',
+        'Inserisci il PIN per confermare. Il PIN resterà sempre disponibile.',
+        () => {
+          saveBiometric(id);
+          setBioOn(true);
+          toast.success('Sblocco con il telefono attivato');
+        },
+      );
+    } catch {
+      toast.error('Sblocco con il telefono non attivato', {
+        description: 'La verifica è stata annullata o il telefono non l\'ha permessa.',
+      });
+    }
+  };
+
   const handleAutoLockChange = (minutes: number) => {
     setAutoLock(minutes);
     setAutoLockMinutes(minutes);
@@ -406,6 +448,13 @@ export function Settings({
           </div>
         )}
 
+        <SecurityCenter
+          autoLock={autoLock}
+          persisted={persisted}
+          biometric={!bioSupported ? 'unavailable' : bioOn ? 'on' : 'off'}
+          entryCount={entries.length}
+        />
+
         {/* Security */}
         <div className="bg-surface-container p-8 rounded-lg space-y-6">
           <div className="flex items-center gap-3 text-primary">
@@ -439,6 +488,23 @@ export function Settings({
               ))}
             </select>
           </div>
+          {bioSupported && (
+            <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest">
+              <div className="min-w-0">
+                <p className="font-medium text-on-surface">Sblocco con il telefono</p>
+                <p className="text-sm text-on-surface-variant">Impronta o volto al posto del PIN. Per esportare e cancellare serve sempre il PIN.</p>
+              </div>
+              <button
+                role="switch"
+                aria-checked={bioOn}
+                aria-label="Sblocco con il telefono"
+                onClick={() => void handleBiometricToggle()}
+                className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${bioOn ? 'bg-primary' : 'bg-outline-variant'}`}
+              >
+                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${bioOn ? 'translate-x-7' : 'translate-x-1'}`} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Notifications */}

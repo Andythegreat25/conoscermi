@@ -72,7 +72,21 @@
   backdrop-filter: blur(24px) saturate(1.6);
 }
 
+/* Modalità riservata: i testi dei pensieri si sfocano, un tocco li mostra */
+.private-text {
+  transition: filter 0.2s ease;
+}
+html[data-privacy] .private-text:not([data-reveal]) {
+  filter: blur(7px);
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .private-text {
+    transition: none;
+  }
   .breath-orb {
     transition-duration: 0ms !important;
   }

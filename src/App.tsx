@@ -25,6 +25,7 @@ import { saveReminderSettings, saveEveningReminderSettings } from './utils/db';
 import { hasCheckedInToday } from './utils/streak';
 import { parseBackup, mergeEntries } from './utils/backup';
 import { hasPin as readHasPin, getAutoLockMinutes } from './utils/pin';
+import { recordUnlock } from './utils/security';
 import { safeSetItem, requestPersistentStorage, getBackupReminder, snoozeBackupReminder } from './utils/storage';
 import { resizeImageToDataUrl } from './utils/image';
 import {
@@ -85,6 +86,40 @@ export default function App() {
   const [showQuickJournal, setShowQuickJournal] = useState(false);
   const [showEveningNote, setShowEveningNote] = useState(false);
   const [showBreathing, setShowBreathing] = useState(false);
+
+  // Modalità riservata: i testi dei pensieri si sfocano, si leggono toccandoli.
+  // Utile se guardi l'app con qualcuno vicino. Il blur lo fa il CSS sulla classe "private-text".
+  const [privacyMode, setPrivacyMode] = useState(() => {
+    try {
+      return localStorage.getItem('privacy_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-privacy', privacyMode);
+    document.querySelectorAll('[data-reveal]').forEach(el => el.removeAttribute('data-reveal'));
+    safeSetItem('privacy_mode', privacyMode ? '1' : '0');
+  }, [privacyMode]);
+  useEffect(() => {
+    if (!privacyMode) return;
+    const onClick = (e: MouseEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.('.private-text');
+      if (el) el.toggleAttribute('data-reveal');
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [privacyMode]);
+  const togglePrivacy = () => {
+    const next = !privacyMode;
+    setPrivacyMode(next);
+    toast.message(next ? 'Modalità riservata attiva' : 'Modalità riservata disattivata', {
+      id: 'privacy-mode',
+      description: next ? 'I testi sono sfocati. Tocca un pensiero per leggerlo.' : undefined,
+      duration: 3000,
+    });
+  };
+
   const [editingEntry, setEditingEntry] = useState<DiaryEntry | null>(null);
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [remindersEnabled, setRemindersEnabled] = useState(false);
@@ -637,6 +672,23 @@ export default function App() {
     setIsUnlocked(false);
   };
 
+  // A ogni sblocco si registra l'accesso. Se nel frattempo qualcuno ha provato un PIN
+  // sbagliato, lo dici subito, come fa una banca.
+  const handleUnlocked = () => {
+    const { failed } = recordUnlock();
+    setIsUnlocked(true);
+    if (failed > 0) {
+      window.setTimeout(() => {
+        toast.warning(
+          failed === 1
+            ? '1 tentativo di sblocco con PIN errato dall\'ultimo accesso'
+            : `${failed} tentativi di sblocco con PIN errato dall'ultimo accesso`,
+          { id: 'failed-unlocks', duration: 10000 },
+        );
+      }, 700);
+    }
+  };
+
   if (showSplash || hasPin === null) {
     return <SplashScreen />;
   }
@@ -646,8 +698,9 @@ export default function App() {
     return (
       <PinLock
         isSetup={!hasPin}
+        allowBiometric
         onUnlock={() => {
-          setIsUnlocked(true);
+          handleUnlocked();
           setSessionStarted(true);
           setHasPin(true);
         }}
@@ -766,6 +819,8 @@ export default function App() {
             onSettingsClick={() => setShowSettings(true)}
             onMotivationsClick={() => setShowMotivations(true)}
             avatarUrl={avatarUrl}
+            privacyMode={privacyMode}
+            onTogglePrivacy={togglePrivacy}
           />
         )}
 
@@ -813,7 +868,7 @@ export default function App() {
       </div>
 
       {/* Blocco automatico o pulsante "Blocca": il PIN copre l'app, che resta com'era */}
-      {!isUnlocked && <PinLock onUnlock={() => setIsUnlocked(true)} />}
+      {!isUnlocked && <PinLock allowBiometric onUnlock={handleUnlocked} />}
     </div>
   );
 }

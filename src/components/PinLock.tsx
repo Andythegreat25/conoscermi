@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Lock, Check, X, ShieldCheck } from 'lucide-react';
+import { Lock, Check, X, ShieldCheck, Fingerprint } from 'lucide-react';
 import { useScrollLock } from '../utils/useScrollLock';
+import { isBiometricEnabled, unlockWithBiometric } from '../utils/biometric';
 import {
   savePin,
   verifyPin,
@@ -10,8 +11,10 @@ import {
 } from '../utils/pin';
 
 interface PinLockProps {
-  onUnlock: () => void;
+  onUnlock: (method?: 'pin' | 'biometric') => void;
   isSetup?: boolean;
+  /** Offre lo sblocco con impronta o volto, se attivato. Solo per entrare nell'app, mai per le verifiche. */
+  allowBiometric?: boolean;
   /** Titolo e testo alternativi, per usare la schermata come verifica del PIN attuale. */
   title?: string;
   subtitle?: string;
@@ -25,7 +28,7 @@ function formatPause(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function PinLock({ onUnlock, isSetup = false, title, subtitle, onCancel }: PinLockProps) {
+export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, title, subtitle, onCancel }: PinLockProps) {
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
@@ -52,6 +55,26 @@ export function PinLock({ onUnlock, isSetup = false, title, subtitle, onCancel }
   }, [pauseMs > 0]);
 
   const locked = pauseMs > 0;
+
+  // Sblocco con il telefono: parte da solo una volta, poi resta il pulsante per riprovare.
+  // Se non va (annullato, impronta non riconosciuta) si usa il PIN, che c'è sempre.
+  const bioAvailable = allowBiometric && !isSetup && isBiometricEnabled();
+  const bioTriedRef = useRef(false);
+  const tryBiometric = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      if (await unlockWithBiometric()) onUnlockRef.current('biometric');
+    } finally {
+      busyRef.current = false;
+    }
+  };
+  useEffect(() => {
+    if (!bioAvailable || bioTriedRef.current) return;
+    bioTriedRef.current = true;
+    void tryBiometric();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleNumberClick = (num: string) => {
     if (locked || busyRef.current) return;
@@ -96,7 +119,7 @@ export function PinLock({ onUnlock, isSetup = false, title, subtitle, onCancel }
 
         if (await verifyPin(pin)) {
           registerPinSuccess();
-          onUnlockRef.current();
+          onUnlockRef.current('pin');
         } else {
           const pause = registerPinFailure();
           setPin('');
@@ -123,7 +146,7 @@ export function PinLock({ onUnlock, isSetup = false, title, subtitle, onCancel }
       role="dialog"
       aria-modal="true"
       aria-label={isSetup ? 'Imposta il PIN' : 'Inserisci il PIN'}
-      className="fixed inset-0 bg-surface z-[100] flex flex-col items-center justify-center p-6 animate-in fade-in duration-500"
+      className="fixed inset-0 bg-surface z-[100] flex flex-col items-center justify-center p-6 overflow-y-auto animate-in fade-in duration-500"
     >
       <div className="w-full max-w-[320px] space-y-12 text-center">
         <div className="space-y-4 flex flex-col items-center">
@@ -206,6 +229,16 @@ export function PinLock({ onUnlock, isSetup = false, title, subtitle, onCancel }
             </div>
           </button>
         </div>
+
+        {bioAvailable && (
+          <button
+            onClick={() => void tryBiometric()}
+            className="flex items-center justify-center gap-2 mx-auto text-primary font-bold text-sm min-h-[44px] px-4"
+          >
+            <Fingerprint size={20} />
+            Sblocca con il telefono
+          </button>
+        )}
 
         {onCancel && !isSetup && (
           <button

@@ -15,6 +15,7 @@ const SALT_KEY = 'user_pin_salt';
 const LEGACY_KEY = 'user_pin'; // PIN in chiaro delle versioni precedenti
 const THROTTLE_KEY = 'pin_throttle';
 const AUTO_LOCK_KEY = 'auto_lock_minutes';
+const FAILED_COUNT_KEY = 'pin_failed_count';
 const ITERATIONS = 150_000;
 
 export const PIN_KEYS = [HASH_KEY, SALT_KEY, LEGACY_KEY, THROTTLE_KEY];
@@ -54,6 +55,11 @@ const hasCrypto = () => typeof crypto !== 'undefined' && !!crypto.subtle;
 
 export function hasPin(): boolean {
   return !!localStorage.getItem(HASH_KEY) || !!localStorage.getItem(LEGACY_KEY);
+}
+
+/** Il PIN è salvato come hash (formato sicuro) e non in chiaro? */
+export function isPinHashed(): boolean {
+  return !!localStorage.getItem(HASH_KEY);
 }
 
 export async function savePin(pin: string): Promise<void> {
@@ -123,7 +129,19 @@ export function registerPinFailure(): number {
     pause = Math.min(BASE_PAUSE_MS * 2 ** (fails - FREE_ATTEMPTS), MAX_PAUSE_MS);
   }
   localStorage.setItem(THROTTLE_KEY, JSON.stringify({ fails, until: pause ? Date.now() + pause : 0 }));
+  // Contatore a parte: la pausa si azzera a ogni PIN giusto, questo solo a ogni accesso vero
+  localStorage.setItem(FAILED_COUNT_KEY, String(failedSinceUnlock() + 1));
   return pause;
+}
+
+/** Tentativi di PIN sbagliati dall'ultimo accesso. */
+export function failedSinceUnlock(): number {
+  const value = Number(localStorage.getItem(FAILED_COUNT_KEY));
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+export function resetFailedCount(): void {
+  localStorage.removeItem(FAILED_COUNT_KEY);
 }
 
 export function registerPinSuccess(): void {

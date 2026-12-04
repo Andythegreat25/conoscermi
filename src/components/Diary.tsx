@@ -219,7 +219,7 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
                           </button>
                         </div>
                       </div>
-                      <p className="text-on-surface leading-snug">
+                      <p className="private-text text-on-surface leading-snug">
                         {entry.note || "Nessuna nota aggiunta."}
                       </p>
 
@@ -230,7 +230,7 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
                             <Moon size={12} className="text-tertiary" />
                             <span className="text-[10px] font-bold uppercase tracking-widest text-tertiary">Sera</span>
                           </div>
-                          <p className="text-on-surface/80 leading-snug text-sm italic">
+                          <p className="private-text text-on-surface/80 leading-snug text-sm italic">
                             {entry.eveningNote}
                           </p>
                         </div>
