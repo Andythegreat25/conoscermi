@@ -1,5 +1,5 @@
 import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert, Target } from 'lucide-react';
-import { useState, useEffect, useRef, ChangeEvent } from 'react';
+import { useState, useEffect, useRef, ChangeEvent, type MutableRefObject } from 'react';
 import { toast } from 'sonner';
 import { DiaryEntry, ThemePreference } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -61,6 +61,11 @@ interface SettingsProps {
   onAvatarChange: (url: string | null) => void;
   entries: DiaryEntry[];
   onImportEntries: (raw: unknown) => { added: number; skipped: number };
+  /**
+   * Il tasto indietro del telefono passa da qui: se c'è una finestra o una sottopagina aperta la
+   * chiude e restituisce true, altrimenti false e l'app chiude le Impostazioni.
+   */
+  backHandlerRef?: MutableRefObject<(() => boolean) | null>;
 }
 
 const hh = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
@@ -83,7 +88,8 @@ export function Settings({
   avatarUrl,
   onAvatarChange,
   entries,
-  onImportEntries
+  onImportEntries,
+  backHandlerRef,
 }: SettingsProps) {
   const [page, setPage] = useState<Page>('main');
   const [goal, setGoal] = useState<number>(() => getWeeklyGoal());
@@ -489,6 +495,37 @@ export function Settings({
   };
 
   const goMain = () => setPage('main');
+
+  // Tasto indietro del telefono: chiude lo strato più alto, dalla finestra più in cima alla sottopagina.
+  // La finestra con la chiave appena creata non si chiude così: va confermata o annullata con i suoi pulsanti.
+  if (backHandlerRef) {
+    backHandlerRef.current = () => {
+      if (recoveryFlow) {
+        recoveryFlow.onCancel?.();
+        return true;
+      }
+      if (changingPin) {
+        setChangingPin(false);
+        return true;
+      }
+      if (pinGate) {
+        setPinGate(null);
+        return true;
+      }
+      if (pendingConfirm) {
+        setPendingConfirm(null);
+        return true;
+      }
+      if (page !== 'main') {
+        setPage('main');
+        return true;
+      }
+      return false;
+    };
+  }
+  useEffect(() => () => {
+    if (backHandlerRef) backHandlerRef.current = null;
+  }, [backHandlerRef]);
 
   // ── Pagine interne ───────────────────────────────────────────────────────
   const renderPage = () => {

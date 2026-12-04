@@ -472,6 +472,55 @@ export default function App() {
     navigate('/diary', { replace: true });
   }, [location.pathname, location.search, navigate]);
 
+  // ── Tasto indietro del telefono ─────────────────────────────────────────
+  // Impostazioni, scrittura, Motivazioni, Nota serale, Respirazione e il premio si aprono sopra
+  // la pagina senza cambiare indirizzo, quindi "indietro" uscirebbe dall'app. Ogni volta che una
+  // si apre si aggiunge un passo alla cronologia (un segno nello stato dell'indirizzo): "indietro"
+  // toglie il segno e chiude la schermata. Se si chiude con il suo pulsante, il passo si toglie da solo.
+  const settingsBackRef = useRef<(() => boolean) | null>(null);
+  const overlayOpen = showSettings || showQuickJournal || showMotivations || showEveningNote || showBreathing || !!award;
+  const hasMarker = !!(location.state as { ov?: boolean } | null)?.ov;
+  const prevOverlayRef = useRef(false);
+  const prevMarkerRef = useRef(false);
+
+  const pushMarker = () =>
+    navigate(location.pathname + location.search, { state: { ...(location.state as object | null), ov: true } });
+
+  /** "Indietro" a una schermata aperta: chiude lo strato più alto. */
+  const handleBack = () => {
+    // Con il PIN davanti non si chiude niente: si rimette il passo e basta
+    if (!isUnlockedRef.current) {
+      pushMarker();
+      return;
+    }
+    if (award) return setAward(null);
+    if (showBreathing) return setShowBreathing(false);
+    if (showEveningNote) return setShowEveningNote(false);
+    if (showQuickJournal) {
+      setShowQuickJournal(false);
+      setEditingEntry(null);
+      return;
+    }
+    if (showMotivations) return setShowMotivations(false);
+    if (showSettings) {
+      // Dentro le Impostazioni "indietro" chiude prima la finestra o la sottopagina aperta
+      if (settingsBackRef.current?.()) pushMarker();
+      else setShowSettings(false);
+    }
+  };
+
+  useEffect(() => {
+    const wasOpen = prevOverlayRef.current;
+    const hadMarker = prevMarkerRef.current;
+    prevOverlayRef.current = overlayOpen;
+    prevMarkerRef.current = hasMarker;
+
+    if (overlayOpen && !wasOpen && !hasMarker) pushMarker(); // si è appena aperta una schermata
+    else if (!overlayOpen && wasOpen && hasMarker) navigate(-1); // chiusa con il suo pulsante
+    else if (overlayOpen && hadMarker && !hasMarker) handleBack(); // premuto "indietro"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayOpen, hasMarker]);
+
   // Con la cifratura attiva il diario si legge dopo lo sblocco, quando la chiave è in memoria
   useEffect(() => {
     if (entriesLoaded || entriesError || !isUnlocked || !vaultEnabled() || !vaultUnlocked()) return;
@@ -689,7 +738,9 @@ export default function App() {
     // Chiude la tastiera, che altrimenti può restare aperta e bloccare lo scroll su mobile
     (document.activeElement as HTMLElement | null)?.blur?.();
     setShowQuickJournal(false);
-    navigate('/diary');
+    // Dalla scrittura (che ha il suo passo nella cronologia) si sostituisce quel passo,
+    // così "indietro" dal Diario torna dov'eri e non alla scrittura già chiusa.
+    navigate('/diary', { replace: hasMarker });
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   };
 
@@ -833,6 +884,7 @@ export default function App() {
           onAvatarChange={handleAvatarChange}
           entries={entries}
           onImportEntries={handleImportEntries}
+          backHandlerRef={settingsBackRef}
         />
       );
     }

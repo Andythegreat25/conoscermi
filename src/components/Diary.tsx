@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { DiaryEntry, Mood } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { fold, searchWords } from '../utils/text';
 
 interface DiaryProps {
   entries: DiaryEntry[];
@@ -45,11 +46,13 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
     }, 350);
   }, [location.state, location.pathname, navigate]);
 
+  // La ricerca ignora maiuscole e accenti ("perche" trova "perché") e accetta più parole:
+  // una voce corrisponde se le contiene tutte, in qualsiasi ordine.
   const filteredEntries = useMemo(() => {
+    const words = searchWords(searchQuery);
     return entries.filter(entry => {
-      const matchesSearch = entry.note?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           entry.mood.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           entry.eveningNote?.toLowerCase().includes(searchQuery.toLowerCase());
+      const haystack = fold(`${entry.note ?? ''} ${entry.eveningNote ?? ''} ${entry.mood}`);
+      const matchesSearch = words.every(word => haystack.includes(word));
       const matchesMood = selectedMood === 'Tutti' || entry.mood === selectedMood;
       return matchesSearch && matchesMood;
     });
