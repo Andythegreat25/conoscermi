@@ -26,7 +26,7 @@ export function SaveReceipt({ title, subtitle, onDone }: SaveReceiptProps) {
       className="fixed inset-x-0 z-[90] flex justify-center px-6 pointer-events-none"
       style={{ top: 'calc(5rem + env(safe-area-inset-top))' }}
     >
-      <div className="receipt-card flex items-center gap-4 bg-surface-container-lowest border border-outline-variant/30 shadow-[0_12px_32px_rgba(40,30,25,0.16)] rounded-2xl pl-4 pr-6 py-3.5">
+      <div className="receipt-card flex items-center gap-4 bg-surface border border-outline-variant/30 shadow-[0_12px_32px_rgba(40,30,25,0.16)] rounded-2xl pl-4 pr-6 py-3.5">
         <span className="w-11 h-11 rounded-full bg-secondary/15 text-secondary flex items-center justify-center shrink-0">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path className="check-draw" d="M5 12.5l4.5 4.5L19 7.5" />

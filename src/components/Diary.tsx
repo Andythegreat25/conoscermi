@@ -159,7 +159,7 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
         <div className="absolute left-4 top-0 bottom-0 w-px bg-outline-variant/30 z-0"></div>
 
         {filteredEntries.length === 0 ? (
-          <div className="text-center py-20 text-on-surface-variant relative z-10 bg-surface rounded-xl border border-dashed border-outline-variant/30">
+          <div className="text-center py-20 text-on-surface-variant relative z-10 bg-surface-container-low rounded-xl border border-dashed border-outline-variant/30">
             <Filter className="mx-auto mb-4 opacity-20" size={48} />
             <p className="font-medium">Nessun pensiero trovato per questa ricerca.</p>
             {(searchQuery || selectedMood !== 'Tutti') && (
@@ -174,7 +174,7 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
         ) : (
           (Object.entries(groupedEntries) as [string, DiaryEntry[]][]).map(([date, dayEntries]) => (
             <div key={date}>
-              <div className="relative pl-10 py-2 bg-surface z-10">
+              <div className="relative pl-10 py-2 z-10">
                 <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-outline">{date}</span>
               </div>
 
@@ -190,7 +190,7 @@ export function Diary({ entries, onAddEntry, onEditEntry, onDeleteEntry }: Diary
                     transition={{ duration: 0.22, delay: i * 0.05 }}
                     className="relative pl-10 z-10 group mb-6 last:mb-0"
                   >
-                    <div className={`absolute left-[13px] top-1 w-2.5 h-2.5 rounded-full ${getMoodColor(entry.mood)} ring-4 ring-surface`}></div>
+                    <div className={`absolute left-[13px] top-1 w-2.5 h-2.5 rounded-full ${getMoodColor(entry.mood)}`}></div>
                     <div
                       className={`bg-surface-container rounded-lg p-5 transition-all hover:bg-surface-container-high ${
                         highlightId === entry.id ? 'ring-2 ring-primary shadow-lg' : ''

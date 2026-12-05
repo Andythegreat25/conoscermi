@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Lock, Check, X, ShieldCheck, Fingerprint } from 'lucide-react';
 import { useScrollLock } from '../utils/useScrollLock';
+import { AmbientBackground } from './AmbientBackground';
 import { isBiometricEnabled, unlockWithBiometric } from '../utils/biometric';
 import { vaultEnabled, vaultUnlocked, unlockVaultWithPin } from '../utils/vault';
 import {
@@ -169,6 +170,7 @@ export function PinLock({ onUnlock, isSetup = false, allowBiometric = false, onF
       aria-label={isSetup ? 'Imposta il PIN' : 'Inserisci il PIN'}
       className="fixed inset-0 bg-surface z-[100] flex flex-col items-center justify-center p-6 overflow-y-auto animate-in fade-in duration-500"
     >
+      <AmbientBackground inside />
       <div className="w-full max-w-[320px] space-y-12 text-center">
         <div className="space-y-4 flex flex-col items-center">
           <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center text-primary mb-2">

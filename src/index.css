@@ -20,11 +20,13 @@
   --color-tertiary-container: #63ada7;
   --color-surface: #fdf9f3;
   --color-on-surface: #1c1c18;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f7f3ed;
-  --color-surface-container: #f1ede7;
-  --color-surface-container-high: #ebe8e2;
-  --color-surface-container-highest: #e6e2dc;
+  /* Le superfici sono semitrasparenti: lo sfondo per ora del giorno traspare come dietro al vetro.
+     lowest, low e container sono bianchi velati; high e highest sono una tinta scura più marcata. */
+  --color-surface-container-lowest: rgba(255, 255, 255, 0.78);
+  --color-surface-container-low: rgba(255, 255, 255, 0.58);
+  --color-surface-container: rgba(255, 255, 255, 0.45);
+  --color-surface-container-high: rgba(120, 84, 60, 0.08);
+  --color-surface-container-highest: rgba(120, 84, 60, 0.12);
   --color-on-surface-variant: #53433e;
   --color-outline: #85736d;
   --color-outline-variant: #d8c2bb;
@@ -51,11 +53,11 @@
     --color-tertiary-container: #00504b;
     --color-surface: #141411;
     --color-on-surface: #e6e2dc;
-    --color-surface-container-lowest: #0f0f0c;
-    --color-surface-container-low: #1c1c18;
-    --color-surface-container: #21211d;
-    --color-surface-container-high: #2b2b27;
-    --color-surface-container-highest: #363632;
+    --color-surface-container-lowest: rgba(0, 0, 0, 0.3);
+    --color-surface-container-low: rgba(255, 246, 236, 0.055);
+    --color-surface-container: rgba(255, 246, 236, 0.08);
+    --color-surface-container-high: rgba(255, 246, 236, 0.12);
+    --color-surface-container-highest: rgba(255, 246, 236, 0.17);
     --color-on-surface-variant: #d8c2bb;
     --color-outline: #a08d87;
     --color-outline-variant: #53433e;
@@ -70,6 +72,74 @@
   background-color: color-mix(in srgb, var(--color-surface) 62%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
+}
+
+/* Sfondo per ora del giorno: mattina sabbia e terracotta, giorno salvia e verde acqua,
+   sera blu ardesia con un filo d'ambra. Un solo livello alla volta è visibile. */
+.ambient {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 2.5s ease;
+}
+.ambient-layer[data-on] {
+  opacity: 1;
+}
+.ambient-morning {
+  background:
+    radial-gradient(60% 34% at 0% 0%, #f0d3a6 0%, transparent 72%),
+    radial-gradient(50% 32% at 100% 32%, #e8bfa2 0%, transparent 72%),
+    radial-gradient(65% 30% at 40% 100%, #efe2c8 0%, transparent 72%);
+}
+.ambient-day {
+  background:
+    radial-gradient(56% 34% at 100% 0%, #cfe0b4 0%, transparent 72%),
+    radial-gradient(56% 34% at 0% 50%, #bcdcd5 0%, transparent 72%),
+    radial-gradient(65% 30% at 70% 100%, #e4ead0 0%, transparent 72%);
+}
+.ambient-evening {
+  background:
+    radial-gradient(60% 34% at 100% 0%, #b9c9d6 0%, transparent 72%),
+    radial-gradient(56% 34% at 0% 50%, #b3d1cf 0%, transparent 72%),
+    radial-gradient(65% 30% at 60% 100%, #ecd3b6 0%, transparent 72%);
+}
+.dark .ambient-morning {
+  background:
+    radial-gradient(60% 34% at 0% 0%, rgba(217, 142, 115, 0.2) 0%, transparent 72%),
+    radial-gradient(50% 32% at 100% 32%, rgba(214, 176, 120, 0.12) 0%, transparent 72%);
+}
+.dark .ambient-day {
+  background:
+    radial-gradient(56% 34% at 100% 0%, rgba(190, 203, 168, 0.14) 0%, transparent 72%),
+    radial-gradient(56% 34% at 0% 50%, rgba(139, 211, 204, 0.11) 0%, transparent 72%);
+}
+.dark .ambient-evening {
+  background:
+    radial-gradient(60% 34% at 100% 0%, rgba(120, 150, 185, 0.2) 0%, transparent 72%),
+    radial-gradient(56% 34% at 0% 50%, rgba(139, 211, 204, 0.1) 0%, transparent 72%),
+    radial-gradient(65% 30% at 60% 100%, rgba(236, 190, 140, 0.08) 0%, transparent 72%);
+}
+/* Grana fine: una piastrella di rumore, ripetuta. Dà una sensazione di carta. */
+.ambient-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .22 1 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.dark .ambient-grain {
+  opacity: 0.05;
+  filter: invert(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-layer {
+    transition: none;
+  }
 }
 
 /* Conferma di salvataggio: la scheda scende, resta, poi sfuma; la spunta si disegna */

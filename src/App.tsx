@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, Fragment } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { TopBar } from './components/TopBar';
+import { AmbientBackground } from './components/AmbientBackground';
 import { BottomNav, Tab } from './components/BottomNav';
 import { Home } from './components/Home';
 import { CheckIn } from './components/CheckIn';
@@ -965,7 +966,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-surface text-on-surface font-sans selection:bg-primary-container selection:text-on-primary-container flex justify-center">
+    <div className="min-h-dvh text-on-surface font-sans selection:bg-primary-container selection:text-on-primary-container flex justify-center">
+      <AmbientBackground />
       <Toaster position="top-center" richColors offset="calc(env(safe-area-inset-top) + 16px)" />
       <div
         className={`w-full max-w-[430px] relative min-h-dvh ${

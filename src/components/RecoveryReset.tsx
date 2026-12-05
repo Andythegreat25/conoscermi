@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { KeyRound, ArrowLeft } from 'lucide-react';
 import { PinLock } from './PinLock';
+import { AmbientBackground } from './AmbientBackground';
 import { unlockVaultWithRecovery, normalizeRecoveryCode } from '../utils/vault';
 import { useScrollLock } from '../utils/useScrollLock';
 
@@ -59,6 +60,7 @@ export function RecoveryReset({ onDone, onCancel }: RecoveryResetProps) {
       aria-label="Chiave di recupero"
       className="fixed inset-0 bg-surface z-[100] flex flex-col items-center justify-center p-6 overflow-y-auto"
     >
+      <AmbientBackground inside />
       <div className="w-full max-w-[340px] space-y-8 text-center">
         <div className="space-y-4 flex flex-col items-center">
           <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center text-primary">
