@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { Flame, Award, Sprout, Trophy, Gem, Mountain, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Flame, Award, Sprout, Trophy, Gem, Mountain, TrendingUp, TrendingDown, Minus, Wind } from 'lucide-react';
 import { DiaryEntry, Mood } from '../types';
 import { streakDetails, weekdayName } from '../utils/streak';
 import { weeklySummary, moodCalendar } from '../utils/insights';
 import { awardedCount } from '../utils/goal';
+import { breathingStats, sessionsLabel } from '../utils/breathing';
 
 interface JourneyProps {
   entries: DiaryEntry[];
@@ -58,6 +59,8 @@ export function Journey({ entries, onOpenDiaryEntry }: JourneyProps) {
 
   const summary = useMemo(() => weeklySummary(entries), [entries]);
   const calendar = useMemo(() => moodCalendar(entries), [entries]);
+  // Le sessioni di respiro stanno a parte: si rileggono ogni volta che si apre la pagina
+  const breathing = useMemo(() => breathingStats(), []);
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
@@ -111,6 +114,20 @@ export function Journey({ entries, onOpenDiaryEntry }: JourneyProps) {
             </div>
           </div>
         </div>
+
+        {breathing.total > 0 && (
+          <div className="flex items-center gap-3 border-t border-outline-variant/20 pt-4">
+            <span className="w-9 h-9 rounded-full bg-tertiary/10 flex items-center justify-center text-tertiary shrink-0">
+              <Wind size={18} />
+            </span>
+            <p className="min-w-0 text-sm text-on-surface-variant">
+              <span className="font-bold text-on-surface">
+                {breathing.week > 0 ? `${sessionsLabel(breathing.week)} di respiro questa settimana` : 'Nessun respiro questa settimana'}
+              </span>
+              {` · ${breathing.total} in tutto, circa ${breathing.minutes} ${breathing.minutes === 1 ? 'minuto' : 'minuti'}`}
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Calendario dell'umore */}

@@ -176,3 +176,66 @@ export function loadPrefs(): BreathingPrefs {
 export function savePrefs(prefs: BreathingPrefs): void {
   safeSetItem(PREFS_KEY, JSON.stringify(prefs));
 }
+
+// ── Sessioni fatte ───────────────────────────────────────────────────────────
+
+/** Una sessione portata a termine: quando è finita, quanto è durata e con quale ritmo. */
+export interface BreathingSession {
+  t: number;
+  seconds: number;
+  pattern: PatternId;
+}
+
+const SESSIONS_KEY = 'breathing_sessions';
+/** Basta una memoria di qualche mese: oltre, le più vecchie si scartano. */
+const SESSIONS_LIMIT = 500;
+
+export function loadSessions(): BreathingSession[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (s): s is BreathingSession =>
+        !!s && typeof s.t === 'number' && Number.isFinite(s.t) && typeof s.seconds === 'number' && s.seconds > 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Registra una sessione finita fino in fondo (non quelle interrotte). */
+export function logBreathingSession(seconds: number, pattern: PatternId, now = Date.now()): void {
+  const next = [...loadSessions(), { t: now, seconds: Math.round(seconds), pattern }].slice(-SESSIONS_LIMIT);
+  safeSetItem(SESSIONS_KEY, JSON.stringify(next));
+}
+
+/** Lunedì alle 00:00, ora locale, della settimana di `now`. */
+function startOfWeek(now: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+export interface BreathingStats {
+  /** Sessioni di questa settimana (da lunedì). */
+  week: number;
+  total: number;
+  /** Minuti totali, arrotondati. */
+  minutes: number;
+}
+
+export function breathingStats(now = Date.now()): BreathingStats {
+  const sessions = loadSessions();
+  const weekStart = startOfWeek(now);
+  return {
+    week: sessions.filter((s) => s.t >= weekStart).length,
+    total: sessions.length,
+    minutes: Math.round(sessions.reduce((sum, s) => sum + s.seconds, 0) / 60),
+  };
+}
+
+/** "1 sessione" / "3 sessioni". */
+export function sessionsLabel(n: number): string {
+  return `${n} ${n === 1 ? 'sessione' : 'sessioni'}`;
+}

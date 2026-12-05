@@ -521,11 +521,26 @@ export default function App() {
     }
   };
 
+  // Se una schermata si chiude per portare a un'altra pagina (es. "Come ti senti ora?" dopo il respiro),
+  // il suo passo nella cronologia diventa quella pagina: un "indietro" lì sopra torna alla Home.
+  const leaveToRef = useRef<string | null>(null);
+  const closeOverlayAndGo = (to: string) => {
+    leaveToRef.current = to;
+    setShowBreathing(false);
+  };
+
   useEffect(() => {
     const wasOpen = prevOverlayRef.current;
     const hadMarker = prevMarkerRef.current;
     prevOverlayRef.current = overlayOpen;
     prevMarkerRef.current = hasMarker;
+
+    if (!overlayOpen && wasOpen && leaveToRef.current) {
+      const to = leaveToRef.current;
+      leaveToRef.current = null;
+      navigate(to, { replace: hasMarker });
+      return;
+    }
 
     if (overlayOpen && !wasOpen && !hasMarker) pushMarker(); // si è appena aperta una schermata
     else if (!overlayOpen && wasOpen && hasMarker) navigate(-1); // chiusa con il suo pulsante
@@ -1059,7 +1074,15 @@ export default function App() {
 
         {showBreathing && (
           <Suspense fallback={null}>
-            <Breathing onClose={() => setShowBreathing(false)} />
+            <Breathing
+              onClose={() => setShowBreathing(false)}
+              onCheckIn={() => closeOverlayAndGo('/checkin')}
+              onWrite={() => {
+                setShowBreathing(false);
+                setEditingEntry(null);
+                setShowQuickJournal(true);
+              }}
+            />
           </Suspense>
         )}
 

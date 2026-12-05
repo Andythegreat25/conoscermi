@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Play, Pause, RotateCcw, Wind, Volume2, VolumeX, Vibrate, Sun } from 'lucide-react';
+import { X, Play, Pause, RotateCcw, Wind, Volume2, VolumeX, Vibrate, Sun, Heart, PenSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useScrollLock } from '../utils/useScrollLock';
 import {
@@ -9,7 +9,11 @@ import {
   PREP_SECONDS,
   getPattern,
   cyclesFor,
+  cycleSeconds,
   computeView,
+  breathingStats,
+  logBreathingSession,
+  sessionsLabel,
   orbLook,
   formatRemaining,
   loadPrefs,
@@ -32,6 +36,10 @@ type Status = 'idle' | 'prep' | 'running' | 'paused' | 'done';
 
 interface BreathingProps {
   onClose: () => void;
+  /** A fine sessione: apre il check-in ("Come ti senti ora?"). */
+  onCheckIn?: () => void;
+  /** A fine sessione: apre la scrittura di un pensiero. */
+  onWrite?: () => void;
 }
 
 function ToggleChip({
@@ -61,8 +69,9 @@ function ToggleChip({
   );
 }
 
-export function Breathing({ onClose }: BreathingProps) {
+export function Breathing({ onClose, onCheckIn, onWrite }: BreathingProps) {
   const [prefs, setPrefs] = useState<BreathingPrefs>(loadPrefs);
+  const [stats, setStats] = useState(() => breathingStats());
   const pattern = getPattern(prefs.pattern);
   const phases = pattern.phases;
   const totalCycles = cyclesFor(prefs.minutes, phases);
@@ -177,6 +186,9 @@ export function Breathing({ onClose }: BreathingProps) {
 
         if (v.done) {
           signal('end');
+          // Solo le sessioni finite fino in fondo contano: una volta sola, qui
+          logBreathingSession(cycles * cycleSeconds(ph), live.current.prefs.pattern);
+          setStats(breathingStats());
           setStatusBoth('done');
           return;
         }
@@ -350,10 +362,7 @@ export function Breathing({ onClose }: BreathingProps) {
     >
       <div
         className="mx-auto w-full max-w-[430px] min-h-full flex flex-col px-6"
-        style={{
-          paddingTop: 'calc(env(safe-area-inset-top) + 12px)',
-          paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)',
-        }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}
       >
         <header className="flex items-center justify-between h-14">
           <div className="flex items-center gap-2 text-tertiary">
@@ -370,13 +379,14 @@ export function Breathing({ onClose }: BreathingProps) {
           </button>
         </header>
 
-        {inSession ? (
+        {inSession || status === 'done' ? (
           <p className="mt-2 text-center text-xs font-bold uppercase tracking-widest text-outline">
             {pattern.name} · {prefs.minutes} min
           </p>
         ) : (
           <>
-            <div className="mt-4 grid grid-cols-1 gap-2" role="radiogroup" aria-label="Ritmo">
+            {/* I ritmi affiancati; la descrizione è solo quella del ritmo scelto, così occupano meno spazio */}
+            <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Ritmo">
               {PATTERNS.map((p) => {
                 const active = p.id === prefs.pattern;
                 return (
@@ -386,18 +396,18 @@ export function Breathing({ onClose }: BreathingProps) {
                     role="radio"
                     aria-checked={active}
                     onClick={() => selectPattern(p.id)}
-                    className={`min-h-[56px] text-left rounded-2xl px-4 py-2.5 border-2 transition-colors duration-200 active:scale-[0.99] ${
+                    className={`min-h-[52px] text-left rounded-2xl px-3 py-2 border-2 font-bold text-sm leading-tight text-balance transition-colors duration-200 active:scale-[0.99] ${
                       active
                         ? 'bg-surface-container-lowest border-tertiary'
                         : 'bg-surface-container-low border-transparent hover:bg-surface-container'
                     }`}
                   >
-                    <p className="font-bold text-sm">{p.name}</p>
-                    <p className="text-xs text-on-surface-variant">{p.description}</p>
+                    {p.name}
                   </button>
                 );
               })}
             </div>
+            <p className="mt-2 px-1 text-xs text-on-surface-variant">{pattern.description}</p>
 
             <div className="mt-4 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-widest text-outline">Durata</span>
@@ -445,12 +455,13 @@ export function Breathing({ onClose }: BreathingProps) {
           </>
         )}
 
-        <div className="flex-1 flex flex-col items-center justify-center py-6">
-          <div className="relative w-64 h-64 flex items-center justify-center">
+        <div className="flex-1 flex flex-col items-center justify-center py-4">
+          {/* Su schermi bassi il cerchio si rimpicciolisce, così testo e pulsanti restano a portata */}
+          <div className="relative w-[min(16rem,32dvh)] aspect-square flex items-center justify-center">
             <div className="absolute inset-0 rounded-full border border-tertiary/20" />
             <div
               ref={orbRef}
-              className={`breath-orb w-40 h-40 rounded-full bg-tertiary shadow-[0_0_48px_rgba(20,105,100,0.35),inset_0_8px_24px_rgba(255,255,255,0.18)] ${
+              className={`breath-orb w-[62.5%] aspect-square rounded-full bg-tertiary shadow-[0_0_48px_rgba(20,105,100,0.35),inset_0_8px_24px_rgba(255,255,255,0.18)] ${
                 orbMoves ? '' : 'transition-[transform,opacity] duration-500 ease-in-out'
               }`}
               style={{ transform: 'scale(1)', opacity: 0.9 }}
@@ -468,27 +479,83 @@ export function Breathing({ onClose }: BreathingProps) {
                 Ciclo {view.cycle} di {totalCycles} · restano {formatRemaining(view.remainingMs)}
               </p>
             )}
+            {(status === 'idle' || status === 'done') && stats.week > 0 && (
+              <p className="mt-3 text-xs font-bold uppercase tracking-widest text-outline tabular-nums">
+                Questa settimana: {sessionsLabel(stats.week)}
+              </p>
+            )}
+            {status === 'done' && (
+              <button
+                type="button"
+                onClick={() => resetTo(phases, totalCycles)}
+                className="mt-2 min-h-[44px] px-4 text-sm font-semibold text-primary underline underline-offset-4 active:opacity-70"
+              >
+                Cambia ritmo o durata
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={() => resetTo(phases, totalCycles)}
-            disabled={status === 'idle'}
-            className="flex-1 min-h-[56px] rounded-full bg-surface-container-highest text-on-surface font-bold flex items-center justify-center gap-2 transition-[transform,opacity] duration-200 active:scale-95 disabled:opacity-40 disabled:active:scale-100"
-          >
-            <RotateCcw size={20} />
-            Ripristina
-          </button>
-          <button
-            type="button"
-            onClick={handlePrimary}
-            className="flex-[1.4] min-h-[56px] rounded-full bg-primary text-on-primary font-bold flex items-center justify-center gap-2 transition-transform duration-200 active:scale-95"
-          >
-            <PrimaryIcon size={20} />
-            {primaryLabel}
-          </button>
+        {/* Pulsanti sempre in vista in fondo, anche se la pagina scorre su schermi piccoli */}
+        <div
+          className="sticky bottom-0 -mx-6 px-6 pt-4 bg-gradient-to-t from-surface from-75% to-transparent"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}
+        >
+          {status === 'done' ? (
+            // Finito: il passo dopo è dire come stai o scriverlo, non solo ricominciare
+            <div className="space-y-3">
+              {onCheckIn && (
+                <button
+                  type="button"
+                  onClick={onCheckIn}
+                  className="w-full min-h-[56px] rounded-full bg-primary text-on-primary font-bold flex items-center justify-center gap-2 transition-transform duration-200 active:scale-95"
+                >
+                  <Heart size={20} fill="currentColor" />
+                  Come ti senti ora?
+                </button>
+              )}
+              <div className="flex gap-3">
+                {onWrite && (
+                  <button
+                    type="button"
+                    onClick={onWrite}
+                    className="flex-1 min-w-0 min-h-[52px] rounded-full bg-surface-container-highest text-primary font-bold text-sm whitespace-nowrap flex items-center justify-center gap-2 transition-transform duration-200 active:scale-95"
+                  >
+                    <PenSquare size={18} className="shrink-0" />
+                    Scrivi un pensiero
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handlePrimary}
+                  className="shrink-0 px-5 min-h-[52px] rounded-full bg-surface-container-highest text-on-surface font-bold text-sm flex items-center justify-center gap-2 transition-transform duration-200 active:scale-95"
+                >
+                  <RotateCcw size={18} />
+                  Ripeti
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => resetTo(phases, totalCycles)}
+                disabled={status === 'idle'}
+                className="flex-1 min-h-[56px] rounded-full bg-surface-container-highest text-on-surface font-bold flex items-center justify-center gap-2 transition-[transform,opacity] duration-200 active:scale-95 disabled:opacity-40 disabled:active:scale-100"
+              >
+                <RotateCcw size={20} />
+                Ripristina
+              </button>
+              <button
+                type="button"
+                onClick={handlePrimary}
+                className="flex-[1.4] min-h-[56px] rounded-full bg-primary text-on-primary font-bold flex items-center justify-center gap-2 transition-transform duration-200 active:scale-95"
+              >
+                <PrimaryIcon size={20} />
+                {primaryLabel}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>,
