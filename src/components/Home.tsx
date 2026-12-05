@@ -5,6 +5,7 @@ import { streakDetails, hasCheckedInToday } from '../utils/streak';
 import { findTimeCapsule } from '../utils/insights';
 import { WeekStrip } from './WeekStrip';
 import { weekProgress } from '../utils/goal';
+import { quoteOfTheDay } from '../utils/quotes';
 
 interface HomeProps {
   /** Apre subito la scrittura di un nuovo pensiero. */
@@ -38,26 +39,8 @@ export function Home({
   onOpenBackup,
   onSnoozeBackup
 }: HomeProps) {
-  const quotes = [
-    "Un passo piccolo oggi vale più di un piano perfetto rimandato.",
-    "Il tuo percorso ha i suoi tempi. Seguili senza fretta.",
-    "Sii paziente con te: stai imparando mentre vivi.",
-    "Anche i giorni lenti fanno parte dei progressi.",
-    "Prenderti cura di te è un lavoro che si fa ogni giorno, in piccolo.",
-    "Ascolta come stai davvero, poi scegli la cosa più gentile che puoi fare.",
-    "Oggi puoi ricominciare, anche da una cosa sola.",
-    "Quello che hai superato finora ti ha portato fin qui, e sei ancora in piedi.",
-    "Fermati un attimo e respira. Il resto può aspettare cinque minuti.",
-    "Un grazie detto a fine giornata cambia il modo in cui la ricordi."
-  ];
-
-  const getDailyQuote = () => {
-    const today = new Date();
-    const index = (today.getFullYear() + today.getMonth() + today.getDate()) % quotes.length;
-    return quotes[index];
-  };
-
-  const dailyQuote = getDailyQuote();
+  // La stessa frase del giorno che si trova in cima alla pagina Motivazioni
+  const dailyQuote = quoteOfTheDay().text;
 
   // Capsula del tempo: un pensiero di un anno, tre mesi o un mese fa, con qualche giorno di margine
   const timeCapsuleEntry = useMemo(() => findTimeCapsule(entries), [entries]);

@@ -26,6 +26,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshCw } from 'lucide-react';
 import { saveReminderSettings, saveEveningReminderSettings } from './utils/db';
 import { hasCheckedInToday, streakDetails } from './utils/streak';
+import { importQuoteData, quoteForMood } from './utils/quotes';
 import { claimAward, dedicationFor, getWeeklyGoal } from './utils/goal';
 import { playSaveChime, playAwardChime, buzz } from './utils/feedback';
 import { vaultEnabled, vaultUnlocked, readPrivate, writePrivate } from './utils/vault';
@@ -109,10 +110,10 @@ export default function App() {
   const [recovering, setRecovering] = useState(false);
 
   // Conferma di salvataggio e premio dell'obiettivo settimanale
-  const [receipt, setReceipt] = useState<{ id: number; title: string; subtitle?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ id: number; title: string; subtitle?: string; quote?: string } | null>(null);
   const [award, setAward] = useState<{ number: number; goal: number; dedication: string } | null>(null);
-  const showReceipt = (title: string, subtitle?: string) => {
-    setReceipt({ id: Date.now(), title, subtitle });
+  const showReceipt = (title: string, subtitle?: string, quote?: string) => {
+    setReceipt({ id: Date.now(), title, subtitle, quote });
     playSaveChime();
     buzz(30);
   };
@@ -741,7 +742,7 @@ export default function App() {
         buzz([40, 80, 40, 80, 120]);
       } else {
         const { streak } = streakDetails(updatedEntries, now);
-        showReceipt('Salvato', streak > 0 ? `Giorno ${streak}` : undefined);
+        showReceipt('Salvato', streak > 0 ? `Giorno ${streak}` : undefined, quoteForMood(newEntry.mood).text);
       }
     }
     // Chiude la tastiera, che altrimenti può restare aperta e bloccare lo scroll su mobile
@@ -805,7 +806,7 @@ export default function App() {
   };
 
   /** Importa un backup JSON: valida le voci e le unisce a quelle presenti, senza ricaricare l'app. */
-  const handleImportEntries = (raw: unknown): { added: number; skipped: number } => {
+  const handleImportEntries = (raw: unknown): { added: number; skipped: number; quotes: number } => {
     const { valid, skipped } = parseBackup(raw);
     const { merged, added } = mergeEntries(entries, valid);
     if (added > 0) setEntries(merged);
@@ -815,7 +816,9 @@ export default function App() {
       setEntriesLoaded(true);
       toast.dismiss('entries-unreadable');
     }
-    return { added, skipped };
+    // I preferiti e le frasi personali viaggiano nello stesso file
+    const quotes = importQuoteData(raw);
+    return { added, skipped, quotes };
   };
 
   const handleLogout = () => {
@@ -965,7 +968,7 @@ export default function App() {
           />
         } />
         <Route path="/home" element={<Navigate to="/" replace />} />
-        <Route path="/checkin" element={<CheckIn onSave={handleSaveEntry} />} />
+        <Route path="/checkin" element={<CheckIn onSave={handleSaveEntry} alreadyCheckedIn={checkedInToday} />} />
         <Route path="/diary" element={
           <Diary
             entries={entries}
@@ -1057,7 +1060,7 @@ export default function App() {
 
         {receipt && !award && (
           <Fragment key={receipt.id}>
-            <SaveReceipt title={receipt.title} subtitle={receipt.subtitle} onDone={() => setReceipt(null)} />
+            <SaveReceipt title={receipt.title} subtitle={receipt.subtitle} quote={receipt.quote} onDone={() => setReceipt(null)} />
           </Fragment>
         )}
 

@@ -31,12 +31,20 @@ function toEntry(raw: unknown): DiaryEntry | null {
   return entry;
 }
 
-/** Valida il contenuto di un backup JSON. Lancia un errore se non è un array. */
+/**
+ * Valida il contenuto di un backup JSON. Il formato attuale è un oggetto con le voci dentro `entries`;
+ * i vecchi backup sono direttamente un array di voci. Lancia un errore negli altri casi.
+ */
 export function parseBackup(raw: unknown): ParsedBackup {
-  if (!Array.isArray(raw)) throw new Error('Formato non valido');
+  const list: unknown = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'object' && raw !== null
+      ? (raw as { entries?: unknown }).entries
+      : undefined;
+  if (!Array.isArray(list)) throw new Error('Formato non valido');
   const valid: DiaryEntry[] = [];
   let skipped = 0;
-  for (const item of raw) {
+  for (const item of list) {
     const entry = toEntry(item);
     if (entry) valid.push(entry);
     else skipped += 1;

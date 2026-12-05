@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { PenSquare, CheckCircle2, Feather, RefreshCw } from 'lucide-react';
+import { Feather, RefreshCw } from 'lucide-react';
 import { Mood, DiaryEntry } from '../types';
 
 const MOODS: { id: Mood; emoji: string; label: string; desc: string }[] = [
@@ -35,9 +35,11 @@ const PROMPTS = [
 
 interface CheckInProps {
   onSave: (entry: Omit<DiaryEntry, 'id' | 'timestamp' | 'date' | 'time' | 'uid'>) => void;
+  /** Se oggi c'è già un check-in, la pagina lo dice invece di sembrare la prima volta. */
+  alreadyCheckedIn?: boolean;
 }
 
-export function CheckIn({ onSave }: CheckInProps) {
+export function CheckIn({ onSave, alreadyCheckedIn = false }: CheckInProps) {
   const [selectedMood, setSelectedMood] = useState<Mood | null>(null);
   const [note, setNote] = useState('');
   const [currentPrompt, setCurrentPrompt] = useState('');
@@ -65,102 +67,103 @@ export function CheckIn({ onSave }: CheckInProps) {
     setNote('');
   };
 
+  const selected = MOODS.find(m => m.id === selectedMood);
+
   return (
-    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <section className="space-y-2">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <section className="space-y-1">
         <p className="text-primary font-medium tracking-wide text-sm uppercase">Check-in quotidiano</p>
         <h2 className="text-3xl font-extrabold text-on-surface tracking-tight leading-tight">Come ti senti oggi?</h2>
-        <p className="text-on-surface-variant text-base leading-relaxed">
-          Prenditi un momento per ascoltare le tue emozioni. Non c'è una risposta sbagliata.
+        {alreadyCheckedIn && (
+          <p className="text-on-surface-variant text-sm leading-relaxed pt-1">
+            Oggi hai già fatto il check-in. Se vuoi, puoi aggiungerne un altro.
+          </p>
+        )}
+      </section>
+
+      {/* Cinque umori in una riga; la frase compare per quello scelto */}
+      <section className="space-y-3">
+        <div role="radiogroup" aria-label="Come ti senti oggi" className="grid grid-cols-5 gap-2">
+          {MOODS.map((mood) => {
+            const isActive = selectedMood === mood.id;
+            return (
+              <button
+                key={mood.id}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => setSelectedMood(mood.id)}
+                className={`flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3 border-2 transition-[transform,background-color,border-color] duration-200 active:scale-95 ${
+                  isActive
+                    ? 'bg-surface-container-highest border-primary/50'
+                    : 'bg-surface-container-low border-transparent hover:bg-surface-container'
+                }`}
+              >
+                <span className={`text-3xl leading-none transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} aria-hidden="true">
+                  {mood.emoji}
+                </span>
+                <span className={`text-[10px] font-bold leading-none ${isActive ? 'text-primary' : 'text-on-surface-variant'}`}>
+                  {mood.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="min-h-[1.25rem] text-center text-sm text-on-surface-variant font-medium" aria-live="polite">
+          {selected ? selected.desc : 'Scegli quello che somiglia di più a oggi.'}
         </p>
       </section>
 
-      <section className="grid grid-cols-1 gap-4">
-        {MOODS.map((mood) => {
-          const isActive = selectedMood === mood.id;
-          return (
-            <button
-              key={mood.id}
-              onClick={() => setSelectedMood(mood.id)}
-              className={`group flex items-center p-5 rounded-lg transition-all active:scale-[0.98] ${
-                isActive
-                  ? 'bg-surface-container-highest border-2 border-primary/40 ring-4 ring-primary-container/10'
-                  : 'bg-surface-container-low border-2 border-transparent hover:bg-surface-container'
-              }`}
-            >
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-3xl mr-4 transition-transform ${
-                isActive ? 'bg-white scale-110' : 'bg-surface-container-highest group-hover:scale-110'
-              }`}>
-                {mood.emoji}
-              </div>
-              <div className="text-left flex-1">
-                <span className={`block font-bold text-lg ${isActive ? 'text-primary' : 'text-on-surface'}`}>
-                  {mood.label}
-                </span>
-                <span className={`text-sm ${isActive ? 'text-on-surface-variant font-medium' : 'text-on-surface-variant'}`}>
-                  {mood.desc}
-                </span>
-              </div>
-              {isActive && (
-                <CheckCircle2 className="text-primary ml-auto" size={24} fill="currentColor" />
-              )}
-            </button>
-          );
-        })}
-      </section>
-
-      <section className="space-y-6">
-        <div className="bg-primary/5 rounded-2xl p-6 border border-primary/10 space-y-4">
+      <section className="space-y-4">
+        <div className="bg-primary/5 rounded-2xl p-4 border border-primary/10 space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-primary">
-              <Feather size={18} />
+              <Feather size={16} />
               <span className="text-xs font-bold uppercase tracking-widest">Spunto del giorno</span>
             </div>
-            <button 
+            <button
+              type="button"
               onClick={shufflePrompt}
-              className="p-2 text-primary/60 hover:text-primary transition-colors active:rotate-180 duration-500"
+              className="w-11 h-11 -m-2 flex items-center justify-center text-primary/60 hover:text-primary transition-colors active:rotate-180 duration-500"
               title="Cambia spunto"
+              aria-label="Cambia spunto"
             >
               <RefreshCw size={18} />
             </button>
           </div>
-          <p className="text-on-surface font-medium text-lg leading-snug">
+          <p className="text-on-surface font-medium leading-snug">
             "{currentPrompt}"
           </p>
         </div>
 
-        <div className="space-y-4">
-          <div className="flex items-center space-x-2">
-            <PenSquare className="text-primary" size={24} />
-            <h3 className="font-bold text-on-surface">Scrivi i tuoi pensieri</h3>
-          </div>
-          <div className="relative">
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full bg-surface-container-highest border-0 rounded-lg p-5 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:bg-surface-container-lowest transition-all resize-none h-40"
-              placeholder="Lascia fluire le tue parole qui..."
-            />
-            <div className="absolute bottom-3 right-3">
-              <span className="text-[10px] uppercase tracking-widest text-on-surface-variant font-bold">FACOLTATIVO</span>
-            </div>
-          </div>
+        <div className="relative">
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            aria-label="Scrivi i tuoi pensieri"
+            className="w-full bg-surface-container-highest border-0 rounded-lg p-5 pb-8 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:bg-surface-container-lowest transition-all resize-none h-32"
+            placeholder="Lascia fluire le tue parole qui..."
+          />
+          <span className="absolute bottom-3 right-4 text-[10px] uppercase tracking-widest text-on-surface-variant font-bold pointer-events-none">
+            Facoltativo
+          </span>
         </div>
       </section>
 
-      <section className="pt-4">
+      {/* Il pulsante resta agganciato sopra la barra: si vede anche con la tastiera aperta o la pagina lunga */}
+      <div
+        className="sticky z-10 -mx-6 px-6 pt-4 pb-2 bg-gradient-to-t from-surface from-70% to-transparent"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 6.5rem)' }}
+      >
         <button
+          type="button"
           onClick={handleSave}
           disabled={!selectedMood}
-          className="w-full h-14 rounded-full bg-gradient-to-br from-primary to-primary-soft text-on-primary font-bold text-lg shadow-[0_12px_32px_rgba(140,78,55,0.25)] hover:opacity-90 active:scale-95 transition-all duration-300 disabled:opacity-50 disabled:active:scale-100"
+          className="w-full h-14 rounded-full bg-gradient-to-br from-primary to-primary-soft text-on-primary font-bold text-lg shadow-[0_12px_32px_rgba(140,78,55,0.25)] hover:opacity-90 active:scale-95 transition-all duration-300 disabled:active:scale-100 disabled:shadow-none disabled:bg-none disabled:bg-surface-container-highest disabled:text-on-surface-variant"
         >
-          Salva check-in
+          {selectedMood ? 'Salva check-in' : 'Scegli come ti senti'}
         </button>
-        <p className="text-center text-xs text-on-surface-variant mt-4 px-8 leading-relaxed italic">
-          "Ogni piccolo passo è un pezzo della tua rinascita."
-        </p>
-      </section>
+      </div>
     </div>
   );
 }
-

@@ -33,6 +33,7 @@ import { EchoesPage } from './settings/EchoesPage';
 import { hasGeminiKey } from '../utils/gemini';
 import { getWeeklyGoal, setWeeklyGoal, awardedCount } from '../utils/goal';
 import { soundEnabled } from '../utils/feedback';
+import { exportQuoteData } from '../utils/quotes';
 
 /** Un'azione delicata che parte solo dopo aver inserito il PIN attuale. */
 interface PinGate {
@@ -65,7 +66,7 @@ interface SettingsProps {
   avatarUrl: string | null;
   onAvatarChange: (url: string | null) => void;
   entries: DiaryEntry[];
-  onImportEntries: (raw: unknown) => { added: number; skipped: number };
+  onImportEntries: (raw: unknown) => { added: number; skipped: number; quotes: number };
   /**
    * Il tasto indietro del telefono passa da qui: se c'è una finestra o una sottopagina aperta la
    * chiude e restituisce true, altrimenti false e l'app chiude le Impostazioni.
@@ -224,7 +225,8 @@ export function Settings({
       toast.error('Non ci sono pensieri da esportare');
       return;
     }
-    const blob = new Blob([JSON.stringify(entries)], { type: 'application/json' });
+    // Insieme ai pensieri viaggiano i preferiti e le frasi personali. L'importazione legge anche i vecchi backup, fatti solo di voci.
+    const blob = new Blob([JSON.stringify({ app: 'conoscermi', version: 2, entries, ...exportQuoteData() })], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -313,12 +315,15 @@ export function Settings({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const { added, skipped } = onImportEntries(JSON.parse(reader.result as string));
+        const { added, skipped, quotes } = onImportEntries(JSON.parse(reader.result as string));
         const notes: string[] = [];
-        if (added === 0) notes.push('Tutte le voci erano già presenti.');
+        if (added === 0 && quotes === 0) notes.push('Tutte le voci erano già presenti.');
+        if (quotes > 0) notes.push(`${quotes} ${quotes === 1 ? 'frase o preferito ripristinato' : 'frasi e preferiti ripristinati'}.`);
         if (skipped > 0) notes.push(`${skipped} ${skipped === 1 ? 'voce non valida ignorata' : 'voci non valide ignorate'}.`);
         toast.success(
-          added === 1 ? 'Importata 1 nuova voce ✓' : `Importate ${added} nuove voci ✓`,
+          added === 0 && quotes > 0
+            ? 'Frasi ripristinate ✓'
+            : added === 1 ? 'Importata 1 nuova voce ✓' : `Importate ${added} nuove voci ✓`,
           { description: notes.length > 0 ? notes.join(' ') : undefined },
         );
       } catch {

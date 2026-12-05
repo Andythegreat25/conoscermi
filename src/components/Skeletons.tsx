@@ -41,17 +41,20 @@ function Home() {
 function Diary() {
   return (
     <div className="space-y-6">
-      <Heading />
-      <Bone className="h-14 rounded-full" />
-      <div className="flex gap-2 overflow-hidden">
-        {[64, 56, 72, 80, 72].map((w, i) => (
-          <div key={i} className="skeleton h-9 shrink-0 rounded-full" style={{ width: w }} />
+      <div className="space-y-2">
+        <Bone className="h-8 w-48 rounded-lg" />
+        <Bone className="h-4 w-24 rounded-md" />
+      </div>
+      <Bone className="h-12 rounded-full" />
+      <div className="flex flex-wrap gap-2">
+        {[52, 56, 64, 64, 88, 76].map((w, i) => (
+          <div key={i} className="skeleton h-9 rounded-full" style={{ width: w }} />
         ))}
       </div>
       <div className="space-y-6 pt-2">
         {[0, 1, 2].map(i => (
           <div key={i} className="space-y-3">
-            <Bone className="h-3 w-40 rounded-md ml-10" />
+            <Bone className="h-3 w-32 rounded-md ml-10" />
             <div className="pl-10">
               <Bone className="h-28 rounded-lg" />
             </div>
@@ -66,13 +69,10 @@ function Journey() {
   return (
     <div className="space-y-6">
       <Heading />
-      <Bone className="h-56 rounded-lg" />
-      <div className="grid grid-cols-2 gap-4">
-        <Bone className="aspect-square rounded-lg" />
-        <Bone className="aspect-square rounded-lg" />
-      </div>
+      <Bone className="h-44 rounded-lg" />
+      <Bone className="h-64 rounded-lg" />
+      <Bone className="h-36 rounded-lg" />
       <Bone className="h-24 rounded-lg" />
-      <Bone className="h-48 rounded-lg" />
     </div>
   );
 }
@@ -119,12 +119,13 @@ function Motivations() {
   return (
     <div className="space-y-6">
       <Heading />
-      <div className="flex gap-2">
-        <Bone className="h-10 w-24 rounded-full" />
-        <Bone className="h-10 w-28 rounded-full" />
-        <Bone className="h-10 w-20 rounded-full" />
+      <div className="flex gap-2 overflow-hidden">
+        <Bone className="h-11 w-20 shrink-0 rounded-full" />
+        <Bone className="h-11 w-28 shrink-0 rounded-full" />
+        <Bone className="h-11 w-24 shrink-0 rounded-full" />
+        <Bone className="h-11 w-28 shrink-0 rounded-full" />
       </div>
-      <Bone className="aspect-square rounded-lg" />
+      <Bone className="h-60 rounded-lg" />
       <Bone className="h-28 rounded-lg" />
       <Bone className="h-28 rounded-lg" />
     </div>

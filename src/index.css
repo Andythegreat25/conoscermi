@@ -182,7 +182,7 @@
   to { stroke-dashoffset: 0; }
 }
 .receipt-card {
-  animation: receipt-in 0.35s ease-out both, receipt-out 0.4s ease-in 2s forwards;
+  animation: receipt-in 0.35s ease-out both, receipt-out 0.4s ease-in var(--receipt-hold, 2s) forwards;
 }
 .check-draw {
   stroke-dasharray: 24;
@@ -190,7 +190,7 @@
   animation: check-draw 0.45s ease-out 0.2s forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .receipt-card { animation: receipt-out 0.4s ease-in 2s forwards; }
+  .receipt-card { animation: receipt-out 0.4s ease-in var(--receipt-hold, 2s) forwards; }
   .check-draw { animation: none; stroke-dashoffset: 0; }
 }
 

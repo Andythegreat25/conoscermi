@@ -1,189 +1,187 @@
-import { Heart, Zap, Leaf, Sun, Pin, Quote, X, Mountain, Sunrise } from 'lucide-react';
-import { useMemo, useState, useEffect } from 'react';
+import {
+  Heart, Zap, Leaf, Sun, Pin, Quote as QuoteIcon, X, Mountain, Sunrise, Share2, Copy, Trash2, PenSquare,
+  type LucideIcon,
+} from 'lucide-react';
+import { Fragment, useMemo, useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  CATEGORIES,
+  CUSTOM_CATEGORY,
+  CUSTOM_QUOTE_MAX_LENGTH,
+  QUOTES,
+  addCustomQuote,
+  getCustomQuotes,
+  getFavorites,
+  moreQuotesForToday,
+  quoteOfTheDay,
+  saveCustomQuotes,
+  saveFavorites,
+  type CustomQuote,
+  type Quote,
+} from '../utils/quotes';
 
-interface QuoteData {
-  id: string;
-  text: string;
-  category: string;
-  icon: string;
+const TAB_ALL = 'Tutte';
+const TAB_FAVORITES = 'Preferiti';
+const TABS = [TAB_ALL, TAB_FAVORITES, CUSTOM_CATEGORY, ...CATEGORIES];
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  'Pace interiore': Leaf,
+  'Forza': Zap,
+  'Pazienza': Pin,
+  'Coraggio': Mountain,
+  'Consapevolezza': Sun,
+  'Speranza': Sunrise,
+  'Amore proprio': Heart,
+  'Crescita': Leaf,
+  [CUSTOM_CATEGORY]: PenSquare,
+};
+
+// Dove c'è il menu di condivisione del telefono si usa quello, altrimenti si copia il testo
+const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+async function shareQuote(text: string) {
+  const message = `“${text}”`;
+  if (canShare) {
+    try {
+      await navigator.share({ text: message });
+      return;
+    } catch (error) {
+      if ((error as DOMException).name === 'AbortError') return; // hai chiuso il menu: va bene così
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(message);
+    toast.success('Frase copiata');
+  } catch {
+    toast.error('Non riesco a copiare la frase');
+  }
 }
 
-const CATEGORIES = [
-  'Tutte',
-  'Preferiti',
-  'Pace interiore',
-  'Forza',
-  'Pazienza',
-  'Coraggio',
-  'Consapevolezza',
-  'Speranza',
-  'Amore proprio',
-  'Crescita'
-];
+interface QuoteCardProps {
+  quote: Quote;
+  favorite: boolean;
+  showCategory?: boolean;
+  onToggleFavorite: (id: string) => void;
+  onDelete?: () => void;
+}
 
-const CATEGORY_ICONS: Record<string, string> = {
-  'Pace interiore': 'leaf',
-  'Forza': 'zap',
-  'Pazienza': 'pin',
-  'Coraggio': 'mountain',
-  'Consapevolezza': 'sun',
-  'Speranza': 'sunrise',
-  'Amore proprio': 'heart',
-  'Crescita': 'leaf',
-};
-
-// Frasi scritte per l'app, senza dipendere dalla rete: funzionano anche offline.
-// Il linguaggio è volutamente neutro, così vale per chiunque le legga.
-const QUOTES_BY_CATEGORY: Record<string, string[]> = {
-  'Pace interiore': [
-    "Non devi risolvere tutto stasera. Respira e lascia che il resto aspetti domani.",
-    "Il silenzio dopo una giornata piena fa bene, anche quando sembra di non fare niente.",
-    "Quando la testa corre, rallenta il respiro. Il resto di solito lo segue.",
-    "Un posto tranquillo dentro di te esiste già. Spesso bastano cinque minuti fermi per ritrovarlo.",
-    "Spegni lo schermo, apri una finestra e resta un momento con quello che senti.",
-  ],
-  'Forza': [
-    "Hai già superato giorni che sembravano troppo lunghi. Anche questo passerà.",
-    "A volte la forza di oggi è alzarsi, lavarsi la faccia e provarci. Può bastare.",
-    "Chiedere aiuto richiede più forza che stringere i denti da soli.",
-    "Ogni volta che hai ricominciato, hai trovato più risorse di quante ne credevi.",
-    "Fermarsi a riposare fa parte del cammino quanto camminare.",
-  ],
-  'Pazienza': [
-    "Le cose che contano crescono piano. Una radice non si vede finché non regge un albero.",
-    "Oggi basta un passo piccolo. Quelli grandi arrivano dopo, quando hai ripreso fiato.",
-    "Una ferita ha bisogno dei suoi tempi, e i tuoi sono quelli giusti per te.",
-    "Se oggi non è successo niente di visibile, qualcosa dentro è cambiato lo stesso.",
-    "Aspettare con calma è una scelta, e spesso la più saggia.",
-  ],
-  'Coraggio': [
-    "Il coraggio si presenta spesso come un piccolo sì detto con la voce che trema.",
-    "Puoi avere paura e fare comunque la cosa giusta per te.",
-    "Ogni volta che racconti come stai davvero, apri una porta che prima era chiusa.",
-    "Provare e sbagliare insegna più che restare fermi a immaginare come andrà.",
-    "Dire «ho bisogno di una pausa» è già un atto di coraggio.",
-  ],
-  'Consapevolezza': [
-    "Prima di reagire, chiediti cosa stai sentendo. Dare un nome a un'emozione la rende più leggera.",
-    "Guarda il cielo per un minuto intero. Il resto della lista può aspettare.",
-    "I pensieri passano come nuvole. Puoi osservarli senza seguirli.",
-    "Scrivere quello che provi mostra cose che nella testa restavano confuse.",
-    "Senti i piedi a terra. È il modo più semplice per tornare qui.",
-  ],
-  'Speranza': [
-    "Le giornate storte finiscono. Domani si riparte da un foglio pulito.",
-    "Dopo la notte più lunga, il mattino arriva lo stesso.",
-    "Quello che oggi pesa potresti ricordarlo, tra un anno, come il giorno in cui hai cambiato rotta.",
-    "Qualche buona notizia è già in cammino, anche se ancora non la vedi.",
-    "Un giorno ripenserai a questo periodo sapendo di aver tenuto duro.",
-  ],
-  'Amore proprio': [
-    "Parlati come parleresti a un amico che sta passando per lo stesso momento.",
-    "Meriti gentilezza anche nei giorni in cui non hai concluso niente.",
-    "Prenderti cura di te è un compito vero, e puoi metterlo in agenda.",
-    "Puoi volerti bene anche mentre stai ancora cambiando.",
-    "Oggi hai fatto quello che potevi, e per oggi è abbastanza.",
-  ],
-  'Crescita': [
-    "Ogni pagina che scrivi nel diario è un punto di partenza per capirti meglio.",
-    "Crescere somiglia a salire una scala a chiocciola: ripassi dagli stessi punti, ma più in alto.",
-    "Gli errori di oggi sono appunti per la versione di te che arriverà domani.",
-    "Un giorno in più di costanza vale più di uno slancio grande che dura una settimana.",
-    "Cambiare un'abitudine alla volta funziona meglio che cambiare tutto insieme.",
-  ],
-};
-
-const QUOTES: QuoteData[] = Object.entries(QUOTES_BY_CATEGORY).flatMap(
-  ([category, texts], categoryIndex) =>
-    texts.map((text, i) => ({
-      id: `q-${categoryIndex * 10 + i + 1}`,
-      text,
-      category,
-      icon: CATEGORY_ICONS[category] ?? 'quote',
-    }))
-);
+function QuoteCard({ quote, favorite, showCategory = true, onToggleFavorite, onDelete }: QuoteCardProps) {
+  const Icon = CATEGORY_ICONS[quote.category] ?? QuoteIcon;
+  return (
+    <article className="bg-surface-container-low rounded-lg p-5">
+      <p className="text-on-surface font-bold text-lg leading-snug">{quote.text}</p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2 min-w-0 text-primary/70">
+          {showCategory && (
+            <>
+              <Icon size={16} className="shrink-0" aria-hidden="true" />
+              <span className="text-[10px] font-bold uppercase tracking-widest truncate">{quote.category}</span>
+            </>
+          )}
+        </span>
+        <span className="flex items-center -mr-2 -mb-2 shrink-0">
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Elimina la frase"
+              className="w-11 h-11 flex items-center justify-center rounded-full text-outline hover:text-error transition-colors active:scale-90"
+            >
+              <Trash2 size={19} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void shareQuote(quote.text)}
+            aria-label={canShare ? 'Condividi la frase' : 'Copia la frase'}
+            className="w-11 h-11 flex items-center justify-center rounded-full text-outline hover:text-primary transition-colors active:scale-90"
+          >
+            {canShare ? <Share2 size={19} /> : <Copy size={19} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleFavorite(quote.id)}
+            aria-label={favorite ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}
+            aria-pressed={favorite}
+            className={`w-11 h-11 flex items-center justify-center rounded-full transition-colors active:scale-90 ${
+              favorite ? 'text-primary' : 'text-outline hover:text-primary'
+            }`}
+          >
+            <Heart size={20} fill={favorite ? 'currentColor' : 'none'} />
+          </button>
+        </span>
+      </div>
+    </article>
+  );
+}
 
 interface MotivationsProps {
   onClose?: () => void;
 }
 
 export function Motivations({ onClose }: MotivationsProps) {
-  const [activeCategory, setActiveCategory] = useState<string>('Tutte');
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const quotes = QUOTES;
+  const [activeTab, setActiveTab] = useState<string>(TAB_ALL);
+  const [favorites, setFavorites] = useState<string[]>(getFavorites);
+  const [custom, setCustom] = useState<CustomQuote[]>(getCustomQuotes);
+  const [draft, setDraft] = useState('');
+  const [toDelete, setToDelete] = useState<CustomQuote | null>(null);
 
-  // Load favorites from localStorage
-  useEffect(() => {
-    const savedFavorites = localStorage.getItem('favorite_quotes');
-    if (savedFavorites) {
-      try {
-        const saved: string[] = JSON.parse(savedFavorites);
-        // Tiene solo i preferiti che esistono ancora nell'archivio attuale
-        const validIds = new Set(QUOTES.map(q => q.id));
-        setFavorites(saved.filter(id => validIds.has(id)));
-      } catch (e) {
-        console.error("Failed to parse favorites", e);
-      }
-    }
-    // Le frasi non arrivano più da un servizio esterno: elimina la vecchia cache
-    localStorage.removeItem('cached_quotes');
-    localStorage.removeItem('cached_quotes_date');
-  }, []);
+  // Le frasi dell'archivio e quelle personali, trattate allo stesso modo
+  const customAsQuotes = useMemo<Quote[]>(
+    () => custom.map(q => ({ id: q.id, text: q.text, category: CUSTOM_CATEGORY })),
+    [custom],
+  );
+  const everyQuote = useMemo(() => [...customAsQuotes, ...QUOTES], [customAsQuotes]);
 
-  // Save favorites to localStorage
-  useEffect(() => {
-    localStorage.setItem('favorite_quotes', JSON.stringify(favorites));
-  }, [favorites]);
+  const today = useMemo(() => quoteOfTheDay(), []);
+  const more = useMemo(() => moreQuotesForToday(4), []);
 
-  const toggleFavorite = (id: string | number) => {
-    setFavorites(prev =>
-      prev.includes(id.toString())
-        ? prev.filter(fid => fid !== id.toString())
-        : [...prev, id.toString()]
-    );
+  const toggleFavorite = (id: string) => {
+    const next = favorites.includes(id) ? favorites.filter(f => f !== id) : [id, ...favorites];
+    setFavorites(next);
+    saveFavorites(next);
   };
 
-  const dailyQuotes = useMemo(() => {
-    const today = new Date();
-    const seed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+  const handleAdd = (e: FormEvent) => {
+    e.preventDefault();
+    const next = addCustomQuote(draft);
+    if (!next) return;
+    setCustom(next);
+    setDraft('');
+    toast.success('Frase aggiunta');
+  };
 
-    const random = (s: number) => {
-      const x = Math.sin(s) * 10000;
-      return x - Math.floor(x);
-    };
-
-    const numericId = (q: QuoteData) => Number(q.id.split('-')[1]);
-    const shuffled = [...quotes].sort((a, b) => random(seed + numericId(a)) - random(seed + numericId(b)));
-
-    return shuffled.slice(0, 6);
-  }, [quotes]);
-
-  const filteredQuotes = useMemo(() => {
-    if (activeCategory === 'Tutte') return null;
-    if (activeCategory === 'Preferiti') {
-      return quotes.filter(q => favorites.includes(q.id.toString()));
-    }
-    return quotes.filter(q => q.category === activeCategory);
-  }, [activeCategory, quotes, favorites]);
-
-  const renderIcon = (iconName: string, className: string, size: number = 24) => {
-    switch (iconName) {
-      case 'heart': return <Heart size={size} className={className} />;
-      case 'zap': return <Zap size={size} className={className} />;
-      case 'mountain': return <Mountain size={size} className={className} />;
-      case 'sunrise': return <Sunrise size={size} className={className} />;
-      case 'leaf': return <Leaf size={size} className={className} />;
-      case 'sun': return <Sun size={size} className={className} />;
-      case 'pin': return <Pin size={size} className={className} />;
-      default: return <Quote size={size} className={className} />;
+  const handleDelete = (quote: CustomQuote) => {
+    const next = custom.filter(q => q.id !== quote.id);
+    setCustom(next);
+    saveCustomQuotes(next);
+    if (favorites.includes(quote.id)) {
+      const nextFavs = favorites.filter(f => f !== quote.id);
+      setFavorites(nextFavs);
+      saveFavorites(nextFavs);
     }
   };
 
-  const [heroQuote, bento1, bento2, wideQuote, bottom1, bottom2] = dailyQuotes;
+  const listFor = (tab: string): Quote[] => {
+    if (tab === TAB_FAVORITES) {
+      const byId = new Map(everyQuote.map(q => [q.id, q]));
+      return favorites.map(id => byId.get(id)).filter((q): q is Quote => !!q);
+    }
+    if (tab === CUSTOM_CATEGORY) return customAsQuotes;
+    return QUOTES.filter(q => q.category === tab);
+  };
+
+  const list = activeTab === TAB_ALL ? [] : listFor(activeTab);
+  const customById = new Map(custom.map(q => [q.id, q]));
+  const TodayIcon = CATEGORY_ICONS[today.category] ?? QuoteIcon;
+
+  const tabBadge = (tab: string) =>
+    tab === TAB_FAVORITES ? favorites.length : tab === CUSTOM_CATEGORY ? custom.length : 0;
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-6">
-      <section className="mb-8 flex justify-between items-start">
+      <section className="mb-6 flex justify-between items-start gap-4">
         <div>
           <h2 className="text-4xl font-extrabold tracking-tight text-primary mb-2">Motivazioni</h2>
           <p className="text-on-surface-variant font-medium leading-relaxed">
@@ -192,144 +190,195 @@ export function Motivations({ onClose }: MotivationsProps) {
         </div>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
             aria-label="Chiudi"
-            className="w-11 h-11 flex items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest transition-colors"
+            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest transition-colors"
           >
             <X size={24} />
           </button>
         )}
       </section>
 
-      <div className="flex gap-3 overflow-x-auto hide-scrollbar mb-8 -mx-6 px-6">
-        {CATEGORIES.map(cat => (
-          <button
-            key={cat}
-            onClick={() => setActiveCategory(cat)}
-            className={`px-6 py-2.5 rounded-full font-semibold text-sm transition-colors duration-200 shrink-0 flex items-center gap-2 ${
-              activeCategory === cat
-                ? 'bg-secondary-container text-on-secondary-container'
-                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
-            }`}
-          >
-            {cat === 'Preferiti' && <Heart size={14} fill={activeCategory === 'Preferiti' ? 'currentColor' : 'none'} />}
-            {cat}
-          </button>
-        ))}
+      {/* Le categorie scorrono di lato; la dissolvenza a destra dice che ce ne sono altre */}
+      <div
+        className="flex gap-2 overflow-x-auto hide-scrollbar mb-6 -mx-6 px-6"
+        role="tablist"
+        aria-label="Categorie"
+        style={{
+          maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent)',
+          WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent)',
+        }}
+      >
+        {TABS.map(tab => {
+          const active = activeTab === tab;
+          const badge = tabBadge(tab);
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={(e) => {
+                setActiveTab(tab);
+                e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+              }}
+              className={`px-5 min-h-[44px] rounded-full font-semibold text-sm transition-colors duration-200 shrink-0 flex items-center gap-2 ${
+                active
+                  ? 'bg-secondary-container text-on-secondary-container'
+                  : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
+              }`}
+            >
+              {tab === TAB_FAVORITES && <Heart size={14} fill={active ? 'currentColor' : 'none'} />}
+              {tab === CUSTOM_CATEGORY && <PenSquare size={14} />}
+              {tab}
+              {badge > 0 && <span className="text-xs opacity-70 tabular-nums">{badge}</span>}
+            </button>
+          );
+        })}
       </div>
 
-      {activeCategory === 'Tutte' ? (
-        <div className="grid grid-cols-1 gap-6">
-          {/* Large Card Feature */}
-          <div className="relative group rounded-lg overflow-hidden min-h-[320px] bg-gradient-to-br from-primary to-primary-soft p-8 flex flex-col justify-end shadow-[0_12px_32px_rgba(140,78,55,0.15)]">
-            <div className="absolute top-6 right-6 z-20">
-              <button
-                onClick={() => toggleFavorite(heroQuote.id)}
-                aria-label="Aggiungi ai preferiti"
-                className={`w-12 h-12 rounded-full backdrop-blur-md flex items-center justify-center active:scale-90 transition-all ${
-                  favorites.includes(heroQuote.id.toString())
-                    ? 'bg-on-primary text-primary'
-                    : 'bg-on-primary/20 text-on-primary'
-                }`}
-              >
-                <Heart size={24} fill={favorites.includes(heroQuote.id.toString()) ? 'currentColor' : 'none'} />
-              </button>
+      {activeTab === TAB_ALL ? (
+        <div className="space-y-5">
+          {/* La frase di oggi: la stessa che si vede in Home */}
+          <section
+            aria-label="Frase di oggi"
+            className="relative rounded-lg overflow-hidden bg-gradient-to-br from-primary to-primary-soft p-7 space-y-5 shadow-[0_12px_32px_rgba(140,78,55,0.15)]"
+          >
+            <div className="flex items-center justify-between text-on-primary/80">
+              <span className="text-xs font-bold uppercase tracking-widest">Frase di oggi</span>
+              <QuoteIcon size={28} className="text-on-primary/40" aria-hidden="true" />
             </div>
-            <div className="relative z-10 space-y-4">
-              <Quote size={40} className="text-on-primary/40" />
-              <h3 className="text-on-primary text-3xl font-bold leading-tight">{heroQuote.text}</h3>
-              <div className="pt-2">
-                <p className="text-on-primary/80 text-sm font-medium uppercase tracking-widest">{heroQuote.category}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Bento Mini Grid */}
-          <div className="grid grid-cols-2 gap-4">
-            {[bento1, bento2].map((q, i) => (
-              <div key={q.id} className={`${i === 0 ? 'bg-surface-container-low' : 'bg-secondary-container/30'} p-6 rounded-lg aspect-square flex flex-col justify-between transition-all hover:bg-opacity-80 group`}>
-                <div className="flex justify-between items-start">
-                  {renderIcon(q.icon, i === 0 ? "text-secondary" : "text-primary")}
-                  <button
-                    onClick={() => toggleFavorite(q.id)}
-                    aria-label="Aggiungi ai preferiti"
-                    className={`transition-colors ${favorites.includes(q.id.toString()) ? 'text-primary' : 'text-outline group-hover:text-primary'}`}
-                  >
-                    <Heart size={20} fill={favorites.includes(q.id.toString()) ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-                <p className={`${i === 0 ? 'text-primary' : 'text-on-secondary-container'} font-bold text-lg leading-snug line-clamp-5`}>{q.text}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Wide Card */}
-          <div className="bg-surface-container p-8 rounded-lg flex items-center gap-6 relative overflow-hidden transition-all hover:bg-surface-container-high group">
-            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-              {renderIcon(wideQuote.icon, "text-primary", 28)}
-            </div>
-            <p className="flex-1 text-primary font-bold text-xl leading-tight italic">"{wideQuote.text}"</p>
-            <button
-              onClick={() => toggleFavorite(wideQuote.id)}
-              aria-label="Aggiungi ai preferiti"
-              className={`absolute top-4 right-4 transition-colors ${favorites.includes(wideQuote.id.toString()) ? 'text-primary' : 'text-outline-variant group-hover:text-primary'}`}
-            >
-              <Heart size={20} fill={favorites.includes(wideQuote.id.toString()) ? 'currentColor' : 'none'} />
-            </button>
-          </div>
-
-          {/* Bottom Grid */}
-          <div className="grid grid-cols-2 gap-4">
-            {[bottom1, bottom2].map((q, i) => (
-              <div key={q.id} className={`${i === 0 ? 'bg-surface-container-highest/40' : 'bg-primary-container/20'} p-6 rounded-lg flex flex-col justify-between aspect-[3/4] relative group`}>
-                {renderIcon(q.icon, i === 0 ? "text-on-surface-variant" : "text-primary")}
-                <p className={`${i === 0 ? 'text-on-surface' : 'text-primary'} font-bold text-lg leading-snug line-clamp-6 pb-8`}>{q.text}</p>
+            <p className="text-on-primary text-2xl font-bold leading-snug">{today.text}</p>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 min-w-0 text-on-primary/80">
+                <TodayIcon size={16} className="shrink-0" aria-hidden="true" />
+                <span className="text-xs font-bold uppercase tracking-widest truncate">{today.category}</span>
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => toggleFavorite(q.id)}
-                  aria-label="Aggiungi ai preferiti"
-                  className={`absolute bottom-6 right-6 transition-colors ${favorites.includes(q.id.toString()) ? 'text-primary' : 'text-outline group-hover:text-primary'}`}
+                  type="button"
+                  onClick={() => void shareQuote(today.text)}
+                  aria-label={canShare ? 'Condividi la frase' : 'Copia la frase'}
+                  className="w-11 h-11 rounded-full bg-on-primary/20 text-on-primary backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform"
                 >
-                  <Heart size={20} fill={favorites.includes(q.id.toString()) ? 'currentColor' : 'none'} />
+                  {canShare ? <Share2 size={19} /> : <Copy size={19} />}
                 </button>
-              </div>
-            ))}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(today.id)}
+                  aria-label={favorites.includes(today.id) ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}
+                  aria-pressed={favorites.includes(today.id)}
+                  className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center active:scale-90 transition-[transform,background-color] ${
+                    favorites.includes(today.id) ? 'bg-on-primary text-primary' : 'bg-on-primary/20 text-on-primary'
+                  }`}
+                >
+                  <Heart size={20} fill={favorites.includes(today.id) ? 'currentColor' : 'none'} />
+                </button>
+              </span>
+            </div>
+          </section>
+
+          <h3 className="pt-1 px-1 text-sm font-bold uppercase tracking-[0.15em] text-on-surface-variant">Altre per oggi</h3>
+          {more.map(q => (
+            <Fragment key={q.id}>
+              <QuoteCard quote={q} favorite={favorites.includes(q.id)} onToggleFavorite={toggleFavorite} />
+            </Fragment>
+          ))}
+
+          <section className="bg-primary-container/20 border border-primary/10 rounded-lg p-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <span className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <PenSquare size={20} />
+            </span>
+            <p className="flex-1 basis-40 text-sm text-on-surface leading-snug">Hai una frase che ti fa bene? Tienila qui con le altre.</p>
+            <button
+              type="button"
+              onClick={() => setActiveTab(CUSTOM_CATEGORY)}
+              className="min-h-[44px] px-4 rounded-full bg-primary text-on-primary font-semibold text-sm active:scale-95 transition-transform shrink-0"
+            >
+              Scrivila
+            </button>
+          </section>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 animate-in fade-in duration-300">
-          {filteredQuotes?.length === 0 ? (
-            <div className="py-20 text-center space-y-4">
-              <div className="w-16 h-16 bg-surface-container rounded-full flex items-center justify-center mx-auto text-outline-variant">
-                <Heart size={32} />
+        <div className="space-y-4 animate-in fade-in duration-300">
+          {activeTab === CUSTOM_CATEGORY && (
+            <form onSubmit={handleAdd} className="bg-surface-container rounded-lg p-4 space-y-3">
+              <label htmlFor="custom-quote" className="sr-only">Scrivi una frase tua</label>
+              <textarea
+                id="custom-quote"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={CUSTOM_QUOTE_MAX_LENGTH}
+                rows={3}
+                placeholder="Una frase che ti fa bene: tua, di una persona cara, di un libro..."
+                className="w-full bg-surface-container-highest border-0 rounded-2xl p-4 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:bg-surface-container-lowest transition-all resize-none"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-on-surface-variant font-medium tabular-nums">
+                  {draft.length}/{CUSTOM_QUOTE_MAX_LENGTH}
+                </span>
+                <button
+                  type="submit"
+                  disabled={!draft.trim()}
+                  className="min-h-[44px] px-6 rounded-full bg-primary text-on-primary font-semibold text-sm active:scale-95 transition-transform disabled:bg-surface-container-highest disabled:text-on-surface-variant disabled:active:scale-100"
+                >
+                  Aggiungi
+                </button>
               </div>
-              <p className="text-on-surface-variant font-medium">
-                {activeCategory === 'Preferiti'
+            </form>
+          )}
+
+          {list.length === 0 ? (
+            <div className="py-14 text-center space-y-4">
+              <div className="w-16 h-16 bg-surface-container rounded-full flex items-center justify-center mx-auto text-outline-variant">
+                {activeTab === CUSTOM_CATEGORY ? <PenSquare size={30} /> : <Heart size={32} />}
+              </div>
+              <p className="text-on-surface-variant font-medium px-6">
+                {activeTab === TAB_FAVORITES
                   ? 'Tocca il cuore su una frase per ritrovarla qui.'
-                  : 'Nessuna frase in questa categoria.'}
+                  : activeTab === CUSTOM_CATEGORY
+                    ? 'Le frasi che scrivi tu compariranno qui.'
+                    : 'Nessuna frase in questa categoria.'}
               </p>
             </div>
           ) : (
-            filteredQuotes?.map(quote => (
-              <div key={quote.id} className="bg-surface-container-low p-6 rounded-lg flex flex-col justify-between transition-all hover:bg-surface-container-high group relative">
-                <div className="flex justify-between items-start mb-4">
-                  <div className="flex items-center gap-3">
-                    {renderIcon(quote.icon, "text-primary")}
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-primary/60">{quote.category}</span>
-                  </div>
-                  <button
-                    onClick={() => toggleFavorite(quote.id)}
-                    aria-label="Aggiungi ai preferiti"
-                    className={`transition-colors ${favorites.includes(quote.id.toString()) ? 'text-primary' : 'text-outline group-hover:text-primary'}`}
-                  >
-                    <Heart size={20} fill={favorites.includes(quote.id.toString()) ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-                <p className="text-on-surface font-bold text-xl leading-snug">"{quote.text}"</p>
-              </div>
-            ))
+            list.map(q => {
+              const mine = customById.get(q.id);
+              return (
+                <Fragment key={q.id}>
+                  <QuoteCard
+                    quote={q}
+                    favorite={favorites.includes(q.id)}
+                    showCategory={activeTab === TAB_ALL || activeTab === TAB_FAVORITES}
+                    onToggleFavorite={toggleFavorite}
+                    onDelete={mine ? () => setToDelete(mine) : undefined}
+                  />
+                </Fragment>
+              );
+            })
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Eliminare questa frase?"
+        message="La frase sparirà dalle tue e dai preferiti. L'azione non si può annullare."
+        confirmLabel="Elimina"
+        destructive
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => {
+          if (toDelete) handleDelete(toDelete);
+          setToDelete(null);
+        }}
+      >
+        {toDelete && (
+          <div className="rounded-2xl bg-surface-container p-4">
+            <p className="text-sm text-on-surface line-clamp-4">{toDelete.text}</p>
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
