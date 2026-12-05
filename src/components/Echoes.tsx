@@ -1,13 +1,35 @@
 import { useState, useRef, useEffect, ChangeEvent } from 'react';
-import { MessageCircle, Upload, Send, User, MessageCircleHeart, Trash2, ArrowLeft, Info, Loader2 } from 'lucide-react';
+import { MessageCircle, Upload, Send, User, MessageCircleHeart, Trash2, ArrowLeft, Info, Loader2, KeyRound } from 'lucide-react';
 import { EchoMessage, Persona } from '../types';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ConfirmDialog';
-import { askEcho } from '../utils/echo';
-import { ApiError } from '../utils/api';
+import { askEcho, hasGeminiKey, geminiErrorMessage } from '../utils/gemini';
 import { readPrivate, writePrivate, removePrivate } from '../utils/vault';
 
-export function Echoes() {
+/** Avviso mostrato finché non c'è una chiave di Gemini: porta alla pagina delle Impostazioni. */
+function KeyNotice({ onOpenSettings }: { onOpenSettings?: () => void }) {
+  return (
+    <section className="bg-tertiary/10 border border-tertiary/20 rounded-2xl p-5 flex items-start gap-4">
+      <KeyRound className="text-tertiary shrink-0 mt-0.5" size={20} aria-hidden="true" />
+      <div className="space-y-3 min-w-0">
+        <p className="text-sm text-on-surface leading-relaxed">
+          Per far rispondere l'eco serve una tua chiave di Gemini. Si crea gratis in pochi minuti e resta su questo telefono.
+        </p>
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="bg-tertiary text-on-primary px-5 min-h-[44px] rounded-full text-sm font-bold active:scale-95 transition-transform"
+          >
+            Aggiungi la chiave
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function Echoes({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const [persona, setPersona] = useState<Persona | null>(null);
   const [messages, setMessages] = useState<EchoMessage[]>([]);
   const [input, setInput] = useState('');
@@ -134,6 +156,14 @@ export function Echoes() {
   const handleSendMessage = async () => {
     if (!input.trim() || !persona) return;
 
+    if (!hasGeminiKey()) {
+      toast.error('Manca la chiave di Gemini', {
+        description: "Aggiungila nelle Impostazioni per far rispondere l'eco.",
+        action: onOpenSettings ? { label: 'Aggiungi', onClick: onOpenSettings } : undefined,
+      });
+      return;
+    }
+
     const generateId = () => {
       try {
         return crypto.randomUUID();
@@ -156,7 +186,7 @@ export function Echoes() {
     const toastId = toast.loading("L'eco sta scrivendo...");
 
     try {
-      // La risposta la chiede il Worker a Gemini: la chiave non sta mai nell'app
+      // La risposta la chiede direttamente a Gemini, con la chiave salvata nelle Impostazioni
       const reply = await askEcho({
         name: persona.name,
         context: persona.context,
@@ -173,12 +203,14 @@ export function Echoes() {
       toast.dismiss(toastId);
     } catch (error) {
       console.error("Errore dell'eco:", error);
-      const limitReached = error instanceof ApiError && error.status === 429;
-      toast.error(limitReached ? "Limite di oggi raggiunto" : "Errore di comunicazione", {
-        id: toastId,
-        description: error instanceof ApiError && error.message
-          ? error.message
-          : "Non è stato possibile ricevere una risposta dall'eco digitale. Riprova tra poco."
+      const { title, description } = geminiErrorMessage(error);
+      // Si chiude l'avviso di attesa e se ne apre uno nuovo: aggiornarlo lascerebbe a volte la rotellina
+      toast.dismiss(toastId);
+      toast.error(title, {
+        description,
+        action: onOpenSettings && ['invalid-key', 'model', 'no-key'].includes((error as { kind?: string }).kind ?? '')
+          ? { label: 'Impostazioni', onClick: onOpenSettings }
+          : undefined,
       });
     } finally {
       setIsTyping(false);
@@ -206,6 +238,8 @@ export function Echoes() {
           </p>
         </header>
 
+        {!hasGeminiKey() && <KeyNotice onOpenSettings={onOpenSettings} />}
+
         <section className="bg-surface-container-low border-2 border-dashed border-primary/20 rounded-3xl p-10 flex flex-col items-center text-center space-y-6">
           <div className="w-20 h-20 bg-primary/5 rounded-full flex items-center justify-center text-primary">
             {isImporting ? <Loader2 className="animate-spin" size={40} /> : <Upload size={40} />}
@@ -213,7 +247,7 @@ export function Echoes() {
           <div className="space-y-2">
             <h3 className="text-xl font-bold text-on-surface">Importa Chat WhatsApp</h3>
             <p className="text-sm text-on-surface-variant max-w-xs mx-auto">
-              Esporta la chat da WhatsApp come file .txt (senza media) e caricalo qui. La chat resta su questo dispositivo. Per rispondere, il nome, alcuni messaggi di esempio e quello che scrivi nella chat vengono inviati a Google (Gemini) tramite il servizio dell'app. Il tuo diario non viene mai inviato.
+              Esporta la chat da WhatsApp come file .txt (senza media) e caricalo qui. La chat resta su questo dispositivo. Per rispondere, il nome, alcuni messaggi di esempio e quello che scrivi nella chat vengono inviati a Google (Gemini) con la tua chiave, senza passare da nessun altro servizio. Il tuo diario non viene mai inviato.
             </p>
           </div>
           <button 
@@ -265,6 +299,12 @@ export function Echoes() {
           <Trash2 size={20} />
         </button>
       </header>
+
+      {!hasGeminiKey() && (
+        <div className="mb-4">
+          <KeyNotice onOpenSettings={onOpenSettings} />
+        </div>
+      )}
 
       <div 
         ref={scrollRef}

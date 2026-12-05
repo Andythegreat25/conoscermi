@@ -40,8 +40,9 @@ export function DataPage({
           Diario, umore e note restano su questo dispositivo e non vengono mai inviati a nessuno.
           Due funzioni usano un servizio esterno, ma solo se le attivi. I promemoria salvano su
           un nostro servizio il collegamento per le notifiche, l'orario scelto e il fuso orario.
-          Gli Echi del Cuore inviano a Google (Gemini) il nome, alcuni messaggi di esempio della
-          chat importata e quello che scrivi nella chat.
+          Gli Echi del Cuore, se aggiungi una tua chiave di Gemini, inviano a Google il nome, alcuni
+          messaggi di esempio della chat importata e quello che scrivi nella chat, direttamente dal
+          telefono e senza passare da un nostro servizio.
         </p>
 
         <div className="bg-surface-container-highest px-6 py-4 rounded-2xl">

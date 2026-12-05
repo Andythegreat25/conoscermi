@@ -24,7 +24,7 @@ const RECOVERY_ITERATIONS = 200_000;
 const WRAP_AAD = 'conoscermi-dek';
 
 /** Le chiavi cifrate: tutto ciò che è privato. Tema, orari e preferenze restano in chiaro. */
-export const VAULT_KEYS = ['diary_entries', 'echo_persona', 'echo_messages'] as const;
+export const VAULT_KEYS = ['diary_entries', 'echo_persona', 'echo_messages', 'gemini_api_key'] as const;
 
 interface Wrapped {
   iv: string;

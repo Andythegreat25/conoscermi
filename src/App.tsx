@@ -13,6 +13,7 @@ const Echoes = lazy(() => import('./components/Echoes').then(m => ({ default: m.
 const Motivations = lazy(() => import('./components/Motivations').then(m => ({ default: m.Motivations })));
 const Settings = lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
 const Breathing = lazy(() => import('./components/Breathing').then(m => ({ default: m.Breathing })));
+import type { SettingsPageId } from './components/Settings';
 import { ReminderBanner } from './components/ReminderBanner';
 import { PinLock } from './components/PinLock';
 import { SplashScreen } from './components/SplashScreen';
@@ -89,6 +90,12 @@ export default function App() {
   const currentTab = (location.pathname === '/' ? 'home' : location.pathname.substring(1)) as Tab;
 
   const [showSettings, setShowSettings] = useState(false);
+  // Pagina delle Impostazioni da aprire subito (l'avviso negli Echi porta alla chiave di Gemini)
+  const [settingsStart, setSettingsStart] = useState<SettingsPageId>('main');
+  const openSettings = (page: SettingsPageId = 'main') => {
+    setSettingsStart(page);
+    setShowSettings(true);
+  };
   const [showMotivations, setShowMotivations] = useState(false);
   const [showQuickJournal, setShowQuickJournal] = useState(false);
   const [showEveningNote, setShowEveningNote] = useState(false);
@@ -867,6 +874,7 @@ export default function App() {
     if (showSettings) {
       return (
         <Settings
+          initialPage={settingsStart}
           onBack={() => setShowSettings(false)}
           remindersEnabled={remindersEnabled}
           onToggleReminders={handleToggleReminders}
@@ -930,7 +938,7 @@ export default function App() {
             todayEveningNote={todayEveningNote}
             onOpenBreathing={() => setShowBreathing(true)}
             backupReminder={backupReminder}
-            onOpenBackup={() => setShowSettings(true)}
+            onOpenBackup={() => openSettings()}
             onSnoozeBackup={() => {
               snoozeBackupReminder();
               setBackupTick((n) => n + 1);
@@ -959,7 +967,7 @@ export default function App() {
             onOpenDiaryEntry={(entryId) => navigate('/diary', { state: { focusEntryId: entryId } })}
           />
         } />
-        <Route path="/echoes" element={<Echoes />} />
+        <Route path="/echoes" element={<Echoes onOpenSettings={() => openSettings('echoes')} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
@@ -983,7 +991,7 @@ export default function App() {
         {!showSettings && !showQuickJournal && !showMotivations && (
           <TopBar
             title="Conoscermi"
-            onSettingsClick={() => setShowSettings(true)}
+            onSettingsClick={() => openSettings()}
             onMotivationsClick={() => setShowMotivations(true)}
             avatarUrl={avatarUrl}
             privacyMode={privacyMode}

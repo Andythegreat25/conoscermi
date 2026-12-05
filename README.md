@@ -22,15 +22,19 @@ diario e umore restano nel browser e non vengono inviati al servizio push.
 1. Abilita l'accesso **Anonimo** in Firebase Authentication.
 2. In `worker/wrangler.jsonc`, collega il database D1 e imposta le variabili pubbliche.
 3. Salva la chiave VAPID privata come secret Cloudflare `VAPID_PRIVATE_KEY`: non va mai committata.
-4. Salva la chiave di Gemini, usata dagli Echi del Cuore, come secret Cloudflare:
-   `npx wrangler secret put GEMINI_API_KEY` dalla cartella `worker`. Non va mai nel codice
-   dell'app, né in una variabile `VITE_…` o nelle variabili di Vercel: tutto ciò che
-   finisce nell'app è leggibile da chiunque apra il sito. Il modello si può cambiare
-   con la variabile `GEMINI_MODEL` in `worker/wrangler.jsonc`.
-5. Distribuisci il Worker dalla cartella `worker` con `npm run deploy`.
-6. Imposta `VITE_PUSH_API_URL` sull'indirizzo pubblico del Worker, quindi esegui
+4. Distribuisci il Worker dalla cartella `worker` con `npm run deploy`.
+5. Imposta `VITE_PUSH_API_URL` sull'indirizzo pubblico del Worker, quindi esegui
    `npm run build` e pubblica l'app (oggi su Vercel). Il Worker accetta solo gli indirizzi
    elencati in `ALLOWED_ORIGINS`.
+
+### Echi del Cuore e chiave di Gemini
+
+Gli Echi non usano nessuna chiave del progetto: ogni persona incolla la propria in
+Impostazioni > Echi del Cuore (si crea gratis su Google AI Studio). La chiave resta sul
+dispositivo, cifrata con il resto se la cifratura è attiva, e le richieste vanno dal
+telefono direttamente a Google: nel Worker e nelle variabili di Vercel non serve nessun
+segreto per questa funzione. Il modello predefinito è `DEFAULT_GEMINI_MODEL` in
+`src/utils/gemini.ts`; chi usa l'app può cambiarlo da Impostazioni > Echi del Cuore > Avanzate.
 
 Su iPhone/iPad serve iOS/iPadOS 16.4 o successivo e la web app deve essere aggiunta
 alla schermata Home. Il permesso va richiesto usando l'interruttore nell'app.

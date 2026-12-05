@@ -93,7 +93,7 @@ export function SecurityPage({
               <p className="text-sm text-on-surface-variant leading-relaxed">
                 {encryption === 'on'
                   ? 'Diario, note serali ed Echi sono cifrati su questo telefono. Si aprono con il PIN. Se perdi il PIN serve la chiave di recupero: senza, i dati non si riaprono.'
-                  : 'Cifra diario, note serali ed Echi su questo telefono: chi copia i dati senza il PIN vede solo testo illeggibile. Il PIN ha 6 cifre, quindi non ferma un attacco deciso. Ti darò una chiave di recupero da conservare.'}
+                  : 'Cifra diario, note serali, Echi e chiave di Gemini su questo telefono: chi copia i dati senza il PIN vede solo testo illeggibile. Il PIN ha 6 cifre, quindi non ferma un attacco deciso. Ti darò una chiave di recupero da conservare.'}
               </p>
               {encryption === 'off' && (
                 <button

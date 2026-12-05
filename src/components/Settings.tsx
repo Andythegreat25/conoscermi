@@ -1,4 +1,4 @@
-import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert, Target } from 'lucide-react';
+import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert, Target, MessageCircleHeart } from 'lucide-react';
 import { useState, useEffect, useRef, ChangeEvent, type MutableRefObject } from 'react';
 import { toast } from 'sonner';
 import { DiaryEntry, ThemePreference } from '../types';
@@ -29,6 +29,8 @@ import { AppearancePage, THEME_OPTIONS } from './settings/AppearancePage';
 import { DataPage, type StorageBreakdown } from './settings/DataPage';
 import { AboutPage } from './settings/AboutPage';
 import { GoalPage } from './settings/GoalPage';
+import { EchoesPage } from './settings/EchoesPage';
+import { hasGeminiKey } from '../utils/gemini';
 import { getWeeklyGoal, setWeeklyGoal, awardedCount } from '../utils/goal';
 import { soundEnabled } from '../utils/feedback';
 
@@ -40,10 +42,13 @@ interface PinGate {
   run: (pin?: string) => void;
 }
 
-type Page = 'main' | 'security' | 'notifications' | 'goal' | 'appearance' | 'data' | 'about';
+export type SettingsPageId = 'main' | 'security' | 'notifications' | 'goal' | 'echoes' | 'appearance' | 'data' | 'about';
+type Page = SettingsPageId;
 
 interface SettingsProps {
   onBack: () => void;
+  /** Pagina da aprire subito (per esempio dall'avviso negli Echi). Di solito il menu. */
+  initialPage?: SettingsPageId;
   remindersEnabled: boolean;
   onToggleReminders: (enabled: boolean) => Promise<void>;
   reminderHour: number;
@@ -72,6 +77,7 @@ const hh = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 export function Settings({
   onBack,
+  initialPage = 'main',
   remindersEnabled,
   onToggleReminders,
   reminderHour,
@@ -91,7 +97,7 @@ export function Settings({
   onImportEntries,
   backHandlerRef,
 }: SettingsProps) {
-  const [page, setPage] = useState<Page>('main');
+  const [page, setPage] = useState<Page>(initialPage);
   const [goal, setGoal] = useState<number>(() => getWeeklyGoal());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdown | null>(null);
@@ -579,6 +585,8 @@ export function Settings({
             awarded={awardedCount()}
           />
         );
+      case 'echoes':
+        return <EchoesPage onBack={goMain} />;
       case 'appearance':
         return <AppearancePage onBack={goMain} theme={theme} onThemeChange={onThemeChange} />;
       case 'data':
@@ -727,6 +735,12 @@ export function Settings({
         />
         <SettingsRow icon={Bell} title="Notifiche" subtitle={notificationsSubtitle} onClick={() => setPage('notifications')} />
         <SettingsRow icon={Target} title="Obiettivo settimanale" subtitle={`${goal} check-in a settimana`} onClick={() => setPage('goal')} />
+        <SettingsRow
+          icon={MessageCircleHeart}
+          title="Echi del Cuore"
+          subtitle={hasGeminiKey() ? 'Chiave di Gemini impostata' : 'Serve una chiave di Gemini'}
+          onClick={() => setPage('echoes')}
+        />
         <SettingsRow
           icon={Palette}
           title="Aspetto e suoni"
