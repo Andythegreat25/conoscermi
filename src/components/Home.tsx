@@ -1,9 +1,10 @@
-import { PenSquare, Heart, Quote, Activity, BookHeart, Clock, History, Moon, Wind, Download } from 'lucide-react';
-import { Mood, DiaryEntry } from '../types';
+import { PenSquare, Heart, History, Moon, Wind, Download } from 'lucide-react';
+import { DiaryEntry } from '../types';
 import { useMemo } from 'react';
 import { streakDetails, hasCheckedInToday } from '../utils/streak';
 import { findTimeCapsule } from '../utils/insights';
-import { WeeklyGoalCard } from './WeeklyGoalCard';
+import { WeekStrip } from './WeekStrip';
+import { weekProgress } from '../utils/goal';
 
 interface HomeProps {
   /** Apre subito la scrittura di un nuovo pensiero. */
@@ -12,7 +13,6 @@ interface HomeProps {
   onOpenDiaryEntry: (entryId: string) => void;
   onNavigateToCheckIn: () => void;
   onMotivationsClick: () => void;
-  lastMood?: Mood;
   entries: DiaryEntry[];
   eveningReminderEnabled?: boolean;
   onOpenEveningNote?: () => void;
@@ -29,7 +29,6 @@ export function Home({
   onOpenDiaryEntry,
   onNavigateToCheckIn,
   onMotivationsClick,
-  lastMood,
   entries,
   eveningReminderEnabled,
   onOpenEveningNote,
@@ -65,8 +64,8 @@ export function Home({
 
   const { streak, pausedYesterday } = streakDetails(entries);
   const checkedInToday = hasCheckedInToday(entries);
+  const week = weekProgress(entries);
   const totalEntries = entries.length;
-  const lastEntryTime = entries[0]?.time || '--:--';
 
   // ── #12 Progress circle dinamico — scala al prossimo milestone ────────────
   function getProgressMilestone(s: number): number {
@@ -98,37 +97,50 @@ export function Home({
       ? "un anno di costanza 🏆"
       : "";
 
+  // Una sola scheda in più per volta: il backup, che serve, ha la precedenza sulla capsula del tempo
+  const showBackup = !!backupReminder && !!onOpenBackup;
+  const showCapsule = !showBackup && !!timeCapsuleEntry;
+  const showEvening = !!eveningReminderEnabled && !!onOpenEveningNote;
+
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-10">
-      {/* Giorni di fila: anello compatto con il testo accanto */}
-      <section className="flex items-center gap-5 bg-surface-container-low rounded-lg p-4">
-        <div className="relative w-20 h-20 shrink-0">
-          <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90" aria-hidden="true">
-            <circle className="text-primary/15" cx="40" cy="40" fill="transparent" r="34" stroke="currentColor" strokeWidth="7"></circle>
-            <circle
-              className={`${checkedInToday ? 'text-primary' : 'text-on-surface-variant/40'} transition-all duration-1000 ease-out`}
-              cx="40" cy="40" fill="transparent" r="34" stroke="currentColor"
-              strokeDasharray={checkedInToday ? String(RING_LENGTH) : '8 5.35'}
-              strokeDashoffset={checkedInToday ? strokeDashoffset : 0}
-              strokeLinecap={checkedInToday ? 'round' : 'butt'} strokeWidth="7"
-            ></circle>
-          </svg>
-          <span className={`absolute inset-0 flex items-center justify-center font-extrabold text-2xl tracking-tight ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
-            {streak}
-          </span>
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-5">
+      {/* Oggi: giorni di fila e settimana in una scheda sola */}
+      <section
+        className={`rounded-lg p-4 space-y-4 ${week.done ? 'bg-secondary/10 border border-secondary/20' : 'bg-surface-container-low'}`}
+        aria-label="Oggi"
+      >
+        <div className="flex items-center gap-5">
+          <div className="relative w-20 h-20 shrink-0">
+            <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90" aria-hidden="true">
+              <circle className="text-primary/15" cx="40" cy="40" fill="transparent" r="34" stroke="currentColor" strokeWidth="7"></circle>
+              <circle
+                className={`${checkedInToday ? 'text-primary' : 'text-on-surface-variant/40'} transition-all duration-1000 ease-out`}
+                cx="40" cy="40" fill="transparent" r="34" stroke="currentColor"
+                strokeDasharray={checkedInToday ? String(RING_LENGTH) : '8 5.35'}
+                strokeDashoffset={checkedInToday ? strokeDashoffset : 0}
+                strokeLinecap={checkedInToday ? 'round' : 'butt'} strokeWidth="7"
+              ></circle>
+            </svg>
+            <span className={`absolute inset-0 flex items-center justify-center font-extrabold text-2xl tracking-tight ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
+              {streak}
+            </span>
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <h2 className={`font-extrabold text-3xl tracking-tighter ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
+              Giorno {streak}
+            </h2>
+            <p className="text-on-surface-variant font-medium text-sm">{streakLabel}</p>
+            {progressLabel ? (
+              <p className="text-[10px] text-primary/60 font-semibold uppercase tracking-wider">{progressLabel}</p>
+            ) : null}
+          </div>
         </div>
-        <div className="min-w-0 space-y-0.5">
-          <h2 className={`font-extrabold text-3xl tracking-tighter ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
-            Giorno {streak}
-          </h2>
-          <p className="text-on-surface-variant font-medium text-sm">{streakLabel}</p>
-          {progressLabel ? (
-            <p className="text-[10px] text-primary/60 font-semibold uppercase tracking-wider">{progressLabel}</p>
-          ) : null}
+        <div className="border-t border-outline-variant/20 pt-4">
+          <WeekStrip progress={week} />
         </div>
       </section>
 
-      {/* Quick Action Buttons */}
+      {/* Azioni principali */}
       <section className="flex gap-4">
         <button
           onClick={onWriteNote}
@@ -146,36 +158,74 @@ export function Home({
         </button>
       </section>
 
-      <WeeklyGoalCard entries={entries} />
+      {/* Respira e nota serale: due riquadri sulla stessa riga */}
+      {(onOpenBreathing || showEvening) && (
+        <section className="grid grid-cols-2 gap-3">
+          {onOpenBreathing && (
+            <button
+              type="button"
+              onClick={onOpenBreathing}
+              className={`${showEvening ? '' : 'col-span-2'} bg-surface-container-low rounded-lg p-4 flex flex-col items-start gap-2 active:scale-[0.98] transition-[transform,background-color] duration-200 hover:bg-surface-container-high text-left`}
+            >
+              <span className="w-9 h-9 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary">
+                <Wind size={18} />
+              </span>
+              <span className="block">
+                <span className="block text-sm font-bold text-on-surface">Respira</span>
+                <span className="block text-xs text-on-surface-variant mt-0.5">Un momento di calma</span>
+              </span>
+            </button>
+          )}
+          {showEvening && (
+            <button
+              type="button"
+              onClick={onOpenEveningNote}
+              className={`${onOpenBreathing ? '' : 'col-span-2'} bg-surface-container-low rounded-lg p-4 flex flex-col items-start gap-2 active:scale-[0.98] transition-[transform,background-color] duration-200 hover:bg-surface-container-high text-left`}
+            >
+              <span className="w-9 h-9 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary">
+                <Moon size={18} />
+              </span>
+              <span className="block min-w-0 w-full">
+                <span className="block text-sm font-bold text-on-surface">Nota serale</span>
+                {todayEveningNote ? (
+                  <span className="private-text line-clamp-2 text-xs text-on-surface/80 mt-0.5 italic">"{todayEveningNote}"</span>
+                ) : (
+                  <span className="block text-xs text-on-surface-variant mt-0.5">Com'è andata oggi?</span>
+                )}
+              </span>
+            </button>
+          )}
+        </section>
+      )}
 
-      {/* Promemoria di backup: i pensieri stanno solo su questo dispositivo */}
-      {backupReminder && onOpenBackup && (
-        <section className="bg-primary-container/20 border border-primary/10 rounded-lg p-5 space-y-4">
-          <div className="flex items-start gap-4">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <Download size={20} />
+      {/* Una sola scheda in più: il promemoria di backup, oppure la capsula del tempo */}
+      {showBackup && backupReminder && (
+        <section className="bg-primary-container/20 border border-primary/10 rounded-lg p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
+              <Download size={18} />
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Fai un backup</p>
-              <p className="text-on-surface text-sm mt-0.5 leading-relaxed">
+              <p className="text-on-surface text-sm mt-0.5 leading-snug">
                 {backupReminder.daysSince === null
                   ? 'I tuoi pensieri stanno solo su questo telefono e non hai ancora un backup.'
                   : `Non esporti i tuoi pensieri da ${backupReminder.daysSince} giorni. Se perdi il telefono, li perdi con lui.`}
               </p>
             </div>
           </div>
-          <div className="flex gap-3">
+          <div className="flex gap-3 justify-end">
             <button
               type="button"
               onClick={onSnoozeBackup}
-              className="flex-1 min-h-[44px] rounded-full bg-surface-container-highest text-on-surface-variant font-semibold text-sm active:scale-95 transition-transform"
+              className="min-h-[44px] px-5 rounded-full bg-surface-container-highest text-on-surface-variant font-semibold text-sm active:scale-95 transition-transform"
             >
               Più tardi
             </button>
             <button
               type="button"
               onClick={onOpenBackup}
-              className="flex-1 min-h-[44px] rounded-full bg-primary text-on-primary font-semibold text-sm active:scale-95 transition-transform"
+              className="min-h-[44px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm active:scale-95 transition-transform"
             >
               Esporta ora
             </button>
@@ -183,61 +233,15 @@ export function Home({
         </section>
       )}
 
-      {/* Guided Breathing Card */}
-      {onOpenBreathing && (
-        <section>
-          <button
-            type="button"
-            onClick={onOpenBreathing}
-            className="w-full bg-surface-container-low rounded-lg p-5 flex items-center gap-4 active:scale-[0.98] transition-[transform,background-color] duration-200 hover:bg-surface-container-high text-left"
-          >
-            <div className="w-10 h-10 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary shrink-0">
-              <Wind size={20} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-tertiary">Respirazione guidata</p>
-              <p className="text-on-surface-variant text-sm mt-0.5">Prenditi un momento di calma</p>
-            </div>
-            <span className="text-primary text-lg font-bold shrink-0" aria-hidden="true">›</span>
-          </button>
-        </section>
-      )}
-
-      {/* Evening Note Card */}
-      {eveningReminderEnabled && onOpenEveningNote && (
-        <section>
-          <button
-            onClick={onOpenEveningNote}
-            className="w-full bg-surface-container-low rounded-lg p-5 flex items-center gap-4 active:scale-[0.98] transition-all hover:bg-surface-container-high text-left"
-          >
-            <div className="w-10 h-10 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary shrink-0">
-              <Moon size={20} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-tertiary">Nota Serale</p>
-              {todayEveningNote ? (
-                <p className="text-on-surface/80 text-sm line-clamp-1 mt-0.5 italic">"{todayEveningNote}"</p>
-              ) : (
-                <p className="text-on-surface-variant text-sm mt-0.5">Come è andata oggi?</p>
-              )}
-            </div>
-            {!todayEveningNote && (
-              <span className="text-primary text-lg font-bold shrink-0">+</span>
-            )}
-          </button>
-        </section>
-      )}
-
-      {/* Time Capsule Section */}
-      {timeCapsuleEntry && (
+      {showCapsule && timeCapsuleEntry && (
         <section className="animate-in zoom-in-95 duration-700">
-          <div className="bg-gradient-to-br from-secondary-container/40 to-surface-container-high rounded-2xl p-6 border border-secondary/10 relative overflow-hidden group">
+          <div className="bg-gradient-to-br from-secondary-container/40 to-surface-container-high rounded-2xl p-5 border border-secondary/10 relative overflow-hidden group">
             <div className="absolute -right-4 -top-4 opacity-5 group-hover:opacity-10 transition-opacity">
               <History size={120} />
             </div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center text-secondary">
-                <History size={20} />
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-9 h-9 rounded-full bg-secondary/10 flex items-center justify-center text-secondary">
+                <History size={18} />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">Capsula del Tempo</h3>
@@ -246,11 +250,11 @@ export function Home({
                 </p>
               </div>
             </div>
-            <div className="bg-white/40 dark:bg-black/20 backdrop-blur-sm rounded-xl p-4 border border-white/20">
+            <div className="bg-white/40 dark:bg-black/20 backdrop-blur-sm rounded-xl p-3 border border-white/20">
               <p className="private-text text-on-surface font-medium italic leading-relaxed line-clamp-3">
                 "{timeCapsuleEntry.entry.note || "Nessuna nota scritta quel giorno."}"
               </p>
-              <div className="mt-3 flex items-center gap-2">
+              <div className="mt-2 flex items-center gap-2">
                 <span className="text-[10px] font-bold px-2 py-0.5 bg-secondary/20 text-secondary rounded-full uppercase">
                   {timeCapsuleEntry.entry.mood}
                 </span>
@@ -258,7 +262,7 @@ export function Home({
             </div>
             <button
               onClick={() => onOpenDiaryEntry(timeCapsuleEntry.entry.id)}
-              className="mt-4 w-full min-h-[44px] py-2 text-xs font-bold text-secondary uppercase tracking-widest hover:underline underline-offset-4"
+              className="mt-2 w-full min-h-[44px] py-2 text-xs font-bold text-secondary uppercase tracking-widest hover:underline underline-offset-4"
             >
               Vedi nel diario →
             </button>
@@ -266,49 +270,15 @@ export function Home({
         </section>
       )}
 
-      {/* Daily Quote Card */}
-      <section
+      {/* Frase del giorno: due righe, senza cornice. Un tocco apre le Motivazioni. */}
+      <button
+        type="button"
         onClick={onMotivationsClick}
-        className="bg-surface-container-low rounded-lg p-8 relative overflow-hidden cursor-pointer active:scale-[0.98] transition-all hover:bg-surface-container-high group"
+        aria-label="Apri le motivazioni"
+        className="w-full min-h-[44px] px-4 py-3 text-center active:scale-[0.98] transition-transform"
       >
-        <div className="absolute -top-4 -left-4 opacity-10 group-hover:opacity-20 transition-opacity">
-          <Quote size={80} className="text-on-surface-variant fill-current" />
-        </div>
-        <div className="relative z-10">
-          <p className="text-on-surface-variant font-body text-xl leading-relaxed italic text-center">
-            "{dailyQuote}"
-          </p>
-          <div className="w-12 h-1 bg-primary-container/40 mx-auto mt-6 rounded-full group-hover:w-20 transition-all"></div>
-        </div>
-      </section>
-
-      {/* Mood Summary & Status Grid */}
-      <section className="grid grid-cols-2 gap-4">
-        <div className="col-span-2 bg-surface-container rounded-lg p-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center">
-              <Activity className="text-secondary" size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-widest text-on-surface-variant font-bold">Ultimo umore</p>
-              <p className="text-on-surface font-semibold">{lastMood || 'Nessuno'}</p>
-            </div>
-          </div>
-          <div className={`w-3 h-3 rounded-full ${lastMood ? 'bg-secondary shadow-[0_0_12px_rgba(86,99,66,0.4)]' : 'bg-surface-container-highest'}`}></div>
-        </div>
-
-        <div className="bg-surface-container-low rounded-lg p-4 space-y-2">
-          <BookHeart className="text-primary-container" size={24} />
-          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Pensieri</p>
-          <p className="text-lg font-bold text-on-surface">{totalEntries}</p>
-        </div>
-
-        <div className="bg-surface-container-low rounded-lg p-4 space-y-2">
-          <Clock className="text-tertiary-container" size={24} />
-          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Ultimo</p>
-          <p className="text-lg font-bold text-on-surface">{lastEntryTime}</p>
-        </div>
-      </section>
+        <span className="block text-on-surface-variant text-base leading-relaxed italic">"{dailyQuote}"</span>
+      </button>
     </div>
   );
 }

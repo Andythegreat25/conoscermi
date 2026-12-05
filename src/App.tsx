@@ -951,7 +951,6 @@ export default function App() {
             onOpenDiaryEntry={(entryId) => navigate('/diary', { state: { focusEntryId: entryId } })}
             onNavigateToCheckIn={() => navigate('/checkin')}
             onMotivationsClick={() => setShowMotivations(true)}
-            lastMood={entries[0]?.mood}
             entries={entries}
             eveningReminderEnabled={eveningReminderEnabled}
             onOpenEveningNote={() => setShowEveningNote(true)}

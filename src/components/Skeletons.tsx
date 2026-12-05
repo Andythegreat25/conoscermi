@@ -23,18 +23,17 @@ function Heading() {
 
 function Home() {
   return (
-    <div className="space-y-6">
-      <Bone className="h-28 rounded-lg" />
+    <div className="space-y-5">
+      <Bone className="h-56 rounded-lg" />
       <div className="flex gap-4">
         <Bone className="h-14 flex-1 rounded-full" />
         <Bone className="h-14 flex-1 rounded-full" />
       </div>
-      <Bone className="h-52 rounded-lg" />
-      <Bone className="h-28 rounded-lg" />
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-3">
         <Bone className="h-24 rounded-lg" />
         <Bone className="h-24 rounded-lg" />
       </div>
+      <Bone className="h-12 rounded-lg" />
     </div>
   );
 }
