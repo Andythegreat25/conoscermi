@@ -1,4 +1,4 @@
-import { Flame, PenSquare, Heart, Quote, Activity, BookHeart, Clock, History, Moon, AlertCircle, Wind, Download } from 'lucide-react';
+import { PenSquare, Heart, Quote, Activity, BookHeart, Clock, History, Moon, Wind, Download } from 'lucide-react';
 import { Mood, DiaryEntry } from '../types';
 import { useMemo } from 'react';
 import { streakDetails, hasCheckedInToday } from '../utils/streak';
@@ -79,7 +79,9 @@ export function Home({
   }
   const progressMax = getProgressMilestone(streak);
   const progressPercentage = Math.min(streak / progressMax, 1);
-  const strokeDashoffset = 690 - (690 * progressPercentage);
+  // Anello compatto: raggio 34, circonferenza ≈ 213.6
+  const RING_LENGTH = 213.6;
+  const strokeDashoffset = RING_LENGTH * (1 - progressPercentage);
 
   // ── #2 Micro-label contestuale per lo streak ──────────────────────────────
   const streakLabel = (() => {
@@ -98,38 +100,31 @@ export function Home({
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-10">
-      {/* Hero Progress Section */}
-      <section className="flex flex-col items-center">
-        <div className="relative w-64 h-64 flex items-center justify-center">
-          {/* Progress Circle SVG */}
-          <svg className="w-full h-full transform -rotate-90">
-            <circle className="text-surface-container" cx="128" cy="128" fill="transparent" r="110" stroke="currentColor" strokeWidth="8"></circle>
+      {/* Giorni di fila: anello compatto con il testo accanto */}
+      <section className="flex items-center gap-5 bg-surface-container-low rounded-lg p-4">
+        <div className="relative w-20 h-20 shrink-0">
+          <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90" aria-hidden="true">
+            <circle className="text-primary/15" cx="40" cy="40" fill="transparent" r="34" stroke="currentColor" strokeWidth="7"></circle>
             <circle
               className={`${checkedInToday ? 'text-primary' : 'text-on-surface-variant/40'} transition-all duration-1000 ease-out`}
-              cx="128" cy="128" fill="transparent" r="110" stroke="currentColor"
-              strokeDasharray={checkedInToday ? "690" : "12 8"}
+              cx="40" cy="40" fill="transparent" r="34" stroke="currentColor"
+              strokeDasharray={checkedInToday ? String(RING_LENGTH) : '8 5.35'}
               strokeDashoffset={checkedInToday ? strokeDashoffset : 0}
-              strokeLinecap="round" strokeWidth="12"
+              strokeLinecap={checkedInToday ? 'round' : 'butt'} strokeWidth="7"
             ></circle>
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center space-y-1">
-            <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full ${checkedInToday ? 'bg-primary-container/10' : 'bg-on-surface-variant/10'}`}>
-              {checkedInToday
-                ? <Flame className="text-primary" size={16} fill="currentColor" />
-                : <AlertCircle className="text-on-surface-variant" size={16} />
-              }
-              <span className={`font-bold text-sm tracking-wide ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>{streak}</span>
-            </div>
-            <h2 className={`font-extrabold text-5xl tracking-tighter ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
-              Giorno {streak}
-            </h2>
-            <p className="text-on-surface-variant font-medium text-sm text-center px-4">
-              {streakLabel}
-            </p>
-            {progressLabel ? (
-              <p className="text-[10px] text-primary/50 font-semibold uppercase tracking-wider">{progressLabel}</p>
-            ) : null}
-          </div>
+          <span className={`absolute inset-0 flex items-center justify-center font-extrabold text-2xl tracking-tight ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
+            {streak}
+          </span>
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <h2 className={`font-extrabold text-3xl tracking-tighter ${checkedInToday ? 'text-primary' : 'text-on-surface-variant'}`}>
+            Giorno {streak}
+          </h2>
+          <p className="text-on-surface-variant font-medium text-sm">{streakLabel}</p>
+          {progressLabel ? (
+            <p className="text-[10px] text-primary/60 font-semibold uppercase tracking-wider">{progressLabel}</p>
+          ) : null}
         </div>
       </section>
 
