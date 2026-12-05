@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, Fragment } from '
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { TopBar } from './components/TopBar';
 import { AmbientBackground } from './components/AmbientBackground';
+import { PageSkeleton, type SkeletonKind } from './components/Skeletons';
 import { BottomNav, Tab } from './components/BottomNav';
 import { Home } from './components/Home';
 import { CheckIn } from './components/CheckIn';
@@ -870,6 +871,19 @@ export default function App() {
     );
   }
 
+  // Forma del segnaposto mentre si scarica una pagina caricata a richiesta
+  const fallbackKind: SkeletonKind = showSettings
+    ? 'settings'
+    : showMotivations
+      ? 'motivations'
+      : showQuickJournal
+        ? 'generic'
+        : location.pathname === '/journey'
+          ? 'journey'
+          : location.pathname === '/echoes'
+            ? 'echoes'
+            : 'generic';
+
   const renderContent = () => {
     if (showSettings) {
       return (
@@ -917,6 +931,12 @@ export default function App() {
           onClose={() => setShowMotivations(false)}
         />
       );
+    }
+
+    // Con la cifratura attiva il diario si legge dopo lo sblocco: finché non è pronto si mostra la
+    // forma della pagina, invece di una Home vuota con "Giorno 0" che poi cambia
+    if (!entriesLoaded && !entriesError && ['/', '/diary', '/journey'].includes(location.pathname)) {
+      return <PageSkeleton kind={location.pathname === '/diary' ? 'diary' : location.pathname === '/journey' ? 'journey' : 'home'} />;
     }
 
     return (
@@ -1018,7 +1038,7 @@ export default function App() {
                 : 'pt-[calc(6rem+env(safe-area-inset-top))]'
           }`}
         >
-          <Suspense fallback={null}>{renderContent()}</Suspense>
+          <Suspense fallback={<PageSkeleton kind={fallbackKind} />}>{renderContent()}</Suspense>
         </main>
 
         {/* Evening Note Modal */}
