@@ -38,6 +38,7 @@ import { hasPin as readHasPin, getAutoLockMinutes } from './utils/pin';
 import { recordUnlock } from './utils/security';
 import { safeSetItem, requestPersistentStorage, getBackupReminder, snoozeBackupReminder } from './utils/storage';
 import { resizeImageToDataUrl } from './utils/image';
+import { getProfileName, setProfileName } from './utils/profile';
 import {
   CURRENT_BUILD,
   UPDATES_ENABLED,
@@ -172,6 +173,7 @@ export default function App() {
   }, []);
   const isDark = theme === 'dark' || (theme === 'system' && systemDark);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [profileName, setProfileNameState] = useState(() => getProfileName());
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // Una foto profilo salvata prima del ridimensionamento può pesare megabyte e portare via spazio
@@ -908,6 +910,8 @@ export default function App() {
           onThemeChange={handleThemeChange}
           avatarUrl={avatarUrl}
           onAvatarChange={handleAvatarChange}
+          profileName={profileName}
+          onProfileNameChange={(name) => setProfileNameState(setProfileName(name))}
           entries={entries}
           onImportEntries={handleImportEntries}
           backHandlerRef={settingsBackRef}
@@ -955,6 +959,7 @@ export default function App() {
             onNavigateToCheckIn={() => navigate('/checkin')}
             onMotivationsClick={() => setShowMotivations(true)}
             entries={entries}
+            name={profileName}
             eveningReminderEnabled={eveningReminderEnabled}
             onOpenEveningNote={() => setShowEveningNote(true)}
             todayEveningNote={todayEveningNote}

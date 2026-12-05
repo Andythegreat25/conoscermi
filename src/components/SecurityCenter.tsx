@@ -21,6 +21,8 @@ export interface SecurityRow {
   level: Level;
   /** Conta nel punteggio in alto. */
   counted?: boolean;
+  /** Il problema in poche parole, per il menu delle Impostazioni (solo se non è in ordine). */
+  short?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -33,15 +35,15 @@ export function securitySummary({ autoLock, persisted, biometric, encryption = '
   const previous = previousUnlockAt();
 
   const pinRow: SecurityRow = !hasPin()
-    ? { label: 'PIN di accesso', value: 'Non impostato', level: 'warn', counted: true }
+    ? { label: 'PIN di accesso', value: 'Non impostato', level: 'warn', counted: true, short: 'PIN non impostato' }
     : isPinHashed()
       ? { label: 'PIN di accesso', value: 'Attivo e protetto', level: 'ok', counted: true }
-      : { label: 'PIN di accesso', value: 'Da rinnovare: cambialo per proteggerlo meglio', level: 'warn', counted: true };
+      : { label: 'PIN di accesso', value: 'Da rinnovare: cambialo per proteggerlo meglio', level: 'warn', counted: true, short: 'PIN da rinnovare' };
 
   const autoLockLabel = AUTO_LOCK_OPTIONS.find(o => o.minutes === autoLock)?.label ?? '';
   const lockRow: SecurityRow =
     autoLock < 0
-      ? { label: 'Blocco automatico', value: 'Mai: l\'app resta aperta', level: 'warn', counted: true }
+      ? { label: 'Blocco automatico', value: 'Mai: l\'app resta aperta', level: 'warn', counted: true, short: 'Blocco automatico spento' }
       : { label: 'Blocco automatico', value: autoLockLabel, level: 'ok', counted: true };
 
   const storageRow: SecurityRow =
@@ -49,7 +51,7 @@ export function securitySummary({ autoLock, persisted, biometric, encryption = '
       ? { label: 'Archiviazione protetta', value: 'Non disponibile su questo telefono', level: 'info' }
       : persisted
         ? { label: 'Archiviazione protetta', value: 'Sì', level: 'ok', counted: true }
-        : { label: 'Archiviazione protetta', value: 'No: il browser può cancellare i dati se manca spazio', level: 'warn', counted: true };
+        : { label: 'Archiviazione protetta', value: 'No: il browser può cancellare i dati se manca spazio', level: 'warn', counted: true, short: 'Archiviazione non protetta' };
 
   // Il backup conta solo quando c'è qualcosa da perdere
   const backupStale = backup === null || now - backup >= 30 * DAY_MS;
@@ -57,9 +59,9 @@ export function securitySummary({ autoLock, persisted, biometric, encryption = '
     entryCount < 5
       ? { label: 'Ultimo backup', value: backup ? timeAgo(backup, now) : 'Non ancora, servirà con qualche pensiero in più', level: 'info' }
       : backup === null
-        ? { label: 'Ultimo backup', value: 'Mai fatto', level: 'warn', counted: true }
+        ? { label: 'Ultimo backup', value: 'Mai fatto', level: 'warn', counted: true, short: 'Backup mai fatto' }
         : backupStale
-          ? { label: 'Ultimo backup', value: timeAgo(backup, now), level: 'warn', counted: true }
+          ? { label: 'Ultimo backup', value: timeAgo(backup, now), level: 'warn', counted: true, short: 'Backup da rifare' }
           : { label: 'Ultimo backup', value: timeAgo(backup, now), level: 'ok', counted: true };
 
   const phoneRow: SecurityRow = {
@@ -95,13 +97,25 @@ export function securitySummary({ autoLock, persisted, biometric, encryption = '
   const allGood = okCount === counted.length && failed === 0;
   /** Quante cose guardare: controlli non in ordine, più i PIN sbagliati se ce ne sono. */
   const toFix = counted.length - okCount + (failed > 0 ? 1 : 0);
+  /** I problemi in poche parole, nello stesso ordine delle righe: servono al menu delle Impostazioni. */
+  const issues = [
+    ...counted.filter(r => r.level !== 'ok').map(r => r.short ?? r.label),
+    ...(failed > 0 ? ['PIN sbagliati dall\'ultimo accesso'] : []),
+  ];
 
-  return { rows, countedTotal: counted.length, okCount, allGood, toFix };
+  return { rows, countedTotal: counted.length, okCount, allGood, toFix, issues };
+}
+
+/** La frase di stato per il menu: o "tutto in ordine" o il primo problema, con quanti altri ce ne sono. */
+export function securityHeadline({ allGood, issues }: { allGood: boolean; issues: string[] }): string {
+  if (allGood || issues.length === 0) return 'Tutto in ordine';
+  if (issues.length === 1) return issues[0];
+  return `${issues[0]} e ${issues.length - 1} ${issues.length === 2 ? 'altra cosa' : 'altre cose'}`;
 }
 
 /** La scheda del Centro sicurezza: chiusa di default, con il riepilogo sempre visibile. Un tocco la apre. */
 export function SecurityCenter(props: SecurityInput) {
-  const { rows, countedTotal, okCount, allGood } = securitySummary(props);
+  const { rows, countedTotal, okCount, allGood, toFix } = securitySummary(props);
   const [open, setOpen] = useState(false);
 
   return (
@@ -121,7 +135,7 @@ export function SecurityCenter(props: SecurityInput) {
           <p className="text-sm text-on-surface-variant">
             {allGood
               ? `Tutto in ordine: ${okCount} controlli su ${countedTotal}.`
-              : `${okCount} controlli su ${countedTotal} in ordine. Tocca per i dettagli.`}
+              : `${toFix} ${toFix === 1 ? 'cosa da controllare' : 'cose da controllare'}. Tocca per i dettagli.`}
           </p>
         </div>
         <ChevronDown

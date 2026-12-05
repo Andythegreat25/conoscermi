@@ -33,7 +33,7 @@ export function SettingsRow({ icon: Icon, title, subtitle, onClick, attention = 
       <span className="min-w-0 flex-1">
         <span className="block font-bold text-on-surface">{title}</span>
         {subtitle && (
-          <span className={`block text-sm truncate ${attention ? 'text-tertiary font-medium' : 'text-on-surface-variant'}`}>
+          <span className={`block text-sm line-clamp-2 ${attention ? 'text-tertiary font-medium' : 'text-on-surface-variant'}`}>
             {subtitle}
           </span>
         )}

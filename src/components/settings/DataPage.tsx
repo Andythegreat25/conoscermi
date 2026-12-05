@@ -68,8 +68,18 @@ export function DataPage({
               </div>
               <div className="flex justify-between text-xs text-on-surface-variant">
                 <span>🔒 Archiviazione protetta</span>
-                <span className="font-bold">{persisted === null ? 'Non disponibile' : persisted ? 'Sì' : 'No'}</span>
+                <span className={`font-bold ${persisted === false ? 'text-tertiary' : ''}`}>
+                  {persisted === null ? 'Non disponibile' : persisted ? 'Sì' : 'No'}
+                </span>
               </div>
+              {/* Cosa vuol dire il "Sì" o il "No": senza spiegazione non si capisce se è un problema */}
+              <p className={`text-xs leading-relaxed ${persisted === true ? 'text-on-surface-variant/80' : 'text-tertiary'}`}>
+                {persisted === true
+                  ? 'Il browser non cancella i dati dell\'app per liberare spazio.'
+                  : persisted === false
+                    ? 'Se il telefono resta senza spazio, il browser può cancellare diario e impostazioni. Fai ogni tanto un backup con "Esporta dati (JSON)".'
+                    : 'Questo telefono non lo dice, quindi non posso garantire che i dati restino. Fai ogni tanto un backup con "Esporta dati (JSON)".'}
+              </p>
             </div>
           )}
         </div>

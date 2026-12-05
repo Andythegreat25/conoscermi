@@ -15,6 +15,8 @@ interface HomeProps {
   onNavigateToCheckIn: () => void;
   onMotivationsClick: () => void;
   entries: DiaryEntry[];
+  /** Il nome scelto in Impostazioni, se c'è: compare nelle frasi di incoraggiamento. */
+  name?: string;
   eveningReminderEnabled?: boolean;
   onOpenEveningNote?: () => void;
   todayEveningNote?: string;
@@ -31,6 +33,7 @@ export function Home({
   onNavigateToCheckIn,
   onMotivationsClick,
   entries,
+  name,
   eveningReminderEnabled,
   onOpenEveningNote,
   todayEveningNote,
@@ -68,10 +71,13 @@ export function Home({
   // ── #2 Micro-label contestuale per lo streak ──────────────────────────────
   const streakLabel = (() => {
     if (streak === 0) return "Inizia oggi! 🌱";
-    if (!checkedInToday) return pausedYesterday ? "ieri era la tua pausa: oggi si riparte" : "check-in per continuare!";
+    if (!checkedInToday) {
+      if (pausedYesterday) return "ieri era la tua pausa: oggi si riparte";
+      return name ? `check-in per continuare, ${name}!` : "check-in per continuare!";
+    }
     if (streak === 1 && totalEntries <= 1) return "Primo giorno! 🌱";
     if (streak === 1 && totalEntries > 1) return "Ripartita oggi 💪";
-    return "ce la stai facendo";
+    return name ? `ce la stai facendo, ${name}` : "ce la stai facendo";
   })();
 
   const progressLabel = streak > 0 && progressMax !== streak

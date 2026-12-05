@@ -1,5 +1,5 @@
 import { Leaf, RefreshCw } from 'lucide-react';
-import { CURRENT_BUILD, formatBuildTime } from '../../utils/updates';
+import { APP_VERSION, APP_VERSION_NAME, CURRENT_BUILD, formatBuildTime } from '../../utils/updates';
 import { SubPage } from './ui';
 
 interface AboutPageProps {
@@ -35,7 +35,7 @@ export function AboutPage({ onBack, onCheckUpdates, isCheckingUpdates }: AboutPa
         </div>
         <div className="space-y-1">
           <h4 className="font-black text-xl tracking-tight">Conoscermi</h4>
-          <p className="text-sm font-medium text-on-surface-variant">Versione 1.2.0 (Aura Calma)</p>
+          <p className="text-sm font-medium text-on-surface-variant">Versione {APP_VERSION} ({APP_VERSION_NAME})</p>
           <p className="text-xs text-on-surface-variant/70 tabular-nums">
             Build {CURRENT_BUILD.label}
             {formatBuildTime(CURRENT_BUILD.time) && ` · ${formatBuildTime(CURRENT_BUILD.time)}`}

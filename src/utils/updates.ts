@@ -19,6 +19,10 @@ export const CURRENT_BUILD: BuildInfo = {
   time: typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : '',
 };
 
+/** Il numero di versione che si vede nell'app; il codice della build resta un dettaglio. */
+export const APP_VERSION = '1.2.0';
+export const APP_VERSION_NAME = 'Aura Calma';
+
 /** In sviluppo non esiste un version.json da confrontare. */
 export const UPDATES_ENABLED = !import.meta.env.DEV;
 

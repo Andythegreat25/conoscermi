@@ -105,9 +105,8 @@ function Settings() {
           <Bone className="h-4 w-44 rounded-md" />
         </div>
       </div>
-      <Bone className="h-14 rounded-2xl" />
       <div className="space-y-3">
-        {[0, 1, 2, 3, 4, 5].map(i => (
+        {[0, 1, 2, 3, 4, 5, 6].map(i => (
           <div key={i} className="skeleton h-16 rounded-2xl" />
         ))}
       </div>

@@ -1,11 +1,12 @@
-import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, ChevronRight, ShieldCheck, ShieldAlert, Target, MessageCircleHeart } from 'lucide-react';
-import { useState, useEffect, useRef, ChangeEvent, type MutableRefObject } from 'react';
+import { Bell, Palette, Database, Info, Key, Smartphone, Lock, Camera, ArrowLeft, Target, MessageCircleHeart, Pencil, Check, X } from 'lucide-react';
+import { useState, useEffect, useRef, ChangeEvent, type FormEvent, type MutableRefObject } from 'react';
 import { toast } from 'sonner';
 import { DiaryEntry, ThemePreference } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PinLock } from './PinLock';
 import { DefaultAvatar } from './DefaultAvatar';
-import { CURRENT_BUILD } from '../utils/updates';
+import { APP_VERSION } from '../utils/updates';
+import { MAX_NAME_LENGTH } from '../utils/profile';
 import { wipeAllData } from '../utils/wipe';
 import { resizeImageToDataUrl } from '../utils/image';
 import { isStoragePersisted, markBackupDone } from '../utils/storage';
@@ -21,7 +22,7 @@ import {
 } from '../utils/biometric';
 import { streakDetails } from '../utils/streak';
 import { lastBackupAt, timeAgo } from '../utils/security';
-import { securitySummary } from './SecurityCenter';
+import { securitySummary, securityHeadline } from './SecurityCenter';
 import { SettingsGroup, SettingsRow, StickyHeader } from './settings/ui';
 import { SecurityPage } from './settings/SecurityPage';
 import { NotificationsPage } from './settings/NotificationsPage';
@@ -65,6 +66,9 @@ interface SettingsProps {
   onThemeChange: (theme: ThemePreference) => void;
   avatarUrl: string | null;
   onAvatarChange: (url: string | null) => void;
+  /** Nome facoltativo, vuoto se non l'hai scelto. */
+  profileName: string;
+  onProfileNameChange: (name: string) => void;
   entries: DiaryEntry[];
   onImportEntries: (raw: unknown) => { added: number; skipped: number; quotes: number };
   /**
@@ -94,11 +98,15 @@ export function Settings({
   onThemeChange,
   avatarUrl,
   onAvatarChange,
+  profileName,
+  onProfileNameChange,
   entries,
   onImportEntries,
   backHandlerRef,
 }: SettingsProps) {
   const [page, setPage] = useState<Page>(initialPage);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const [goal, setGoal] = useState<number>(() => getWeeklyGoal());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [storageBreakdown, setStorageBreakdown] = useState<StorageBreakdown | null>(null);
@@ -505,6 +513,17 @@ export function Settings({
     fileInputRef.current?.click();
   };
 
+  const startEditingName = () => {
+    setNameDraft(profileName);
+    setEditingName(true);
+  };
+
+  const saveName = (e?: FormEvent) => {
+    e?.preventDefault();
+    onProfileNameChange(nameDraft);
+    setEditingName(false);
+  };
+
   const goMain = () => setPage('main');
 
   // Tasto indietro del telefono: chiude lo strato più alto, dalla finestra più in cima alla sottopagina.
@@ -525,6 +544,10 @@ export function Settings({
       }
       if (pendingConfirm) {
         setPendingConfirm(null);
+        return true;
+      }
+      if (editingName) {
+        setEditingName(false);
         return true;
       }
       if (page !== 'main') {
@@ -633,7 +656,10 @@ export function Settings({
   const { streak } = streakDetails(entries);
   const backupAt = lastBackupAt();
 
-  const securitySubtitle = `PIN ${hasPin() ? 'attivo' : 'non impostato'}${bioOn ? ' · sblocco con il telefono' : ''}`;
+  // Una sola frase di stato per la sicurezza: o "tutto in ordine" o la prima cosa da guardare
+  const securitySubtitle = security.allGood
+    ? `Tutto in ordine${bioOn ? ' · sblocco con il telefono' : ''}`
+    : securityHeadline(security);
   const notificationsSubtitle =
     remindersEnabled || eveningReminderEnabled
       ? [remindersEnabled && `Mattina ${hh(reminderHour)}`, eveningReminderEnabled && `Sera ${hh(eveningReminderHour)}`]
@@ -647,7 +673,7 @@ export function Settings({
     <div className="animate-in fade-in duration-300 space-y-6 pb-4">
       <StickyHeader>
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 min-[360px]:gap-4 min-w-0">
             <button
               onClick={onBack}
               aria-label="Chiudi le impostazioni"
@@ -655,11 +681,11 @@ export function Settings({
             >
               <ArrowLeft size={24} />
             </button>
-            <h2 className="text-2xl font-bold text-primary">Impostazioni</h2>
+            <h2 className="text-xl min-[360px]:text-2xl font-bold text-primary truncate">Impostazioni</h2>
           </div>
           <button
             onClick={onLogout}
-            className="flex items-center gap-2 bg-surface-container-high text-on-surface px-4 py-2 rounded-full text-sm font-bold hover:bg-surface-container-highest transition-colors active:scale-95"
+            className="shrink-0 flex items-center gap-2 bg-surface-container-high text-on-surface px-3 min-[360px]:px-4 py-2 rounded-full text-sm font-bold hover:bg-surface-container-highest transition-colors active:scale-95"
           >
             <Lock size={16} />
             Blocca
@@ -692,32 +718,62 @@ export function Settings({
             className="hidden"
           />
         </div>
-        <div className="min-w-0">
-          <h2 className="text-3xl font-extrabold tracking-tight text-on-surface">Conoscermi</h2>
+        <div className="min-w-0 flex-1">
+          {editingName ? (
+            <form onSubmit={saveName} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={nameDraft}
+                onChange={e => setNameDraft(e.target.value)}
+                maxLength={MAX_NAME_LENGTH}
+                autoFocus
+                autoComplete="given-name"
+                enterKeyHint="done"
+                aria-label="Il tuo nome"
+                placeholder="Il tuo nome"
+                className="min-w-0 flex-1 bg-surface-container-highest text-on-surface text-xl font-bold px-4 py-2.5 rounded-xl border-0 focus:ring-2 focus:ring-primary outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Salva il nome"
+                className="w-11 h-11 shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-95 transition-transform"
+              >
+                <Check size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingName(false)}
+                aria-label="Annulla"
+                className="w-11 h-11 shrink-0 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center active:scale-95 transition-transform"
+              >
+                <X size={20} />
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={startEditingName}
+              aria-label={profileName ? `Il tuo nome: ${profileName}. Tocca per cambiarlo` : 'Aggiungi il tuo nome'}
+              className="max-w-full flex items-center gap-2 -ml-2 px-2 py-1 rounded-xl text-left hover:bg-surface-container/50 active:scale-[0.98] transition-all"
+            >
+              <span
+                className={`line-clamp-2 break-words tracking-tight ${
+                  profileName
+                    ? `font-extrabold text-on-surface ${profileName.length > 12 ? 'text-2xl' : 'text-3xl'}`
+                    : 'text-xl font-bold text-primary'
+                }`}
+              >
+                {profileName || 'Aggiungi il tuo nome'}
+              </span>
+              <Pencil size={16} className="shrink-0 text-outline" aria-hidden="true" />
+            </button>
+          )}
           <p className="text-on-surface-variant tabular-nums">
             {entries.length} {entries.length === 1 ? 'pensiero' : 'pensieri'}
             {streak > 0 && ` · serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}`}
           </p>
         </div>
       </section>
-
-      {/* Stato della sicurezza, a colpo d'occhio */}
-      <button
-        onClick={() => setPage('security')}
-        className={`w-full flex items-center gap-3 px-5 py-4 rounded-2xl text-left transition-colors active:scale-[0.99] ${
-          security.allGood ? 'bg-secondary/10 hover:bg-secondary/15' : 'bg-tertiary/10 hover:bg-tertiary/15'
-        }`}
-      >
-        <span className={security.allGood ? 'text-secondary' : 'text-tertiary'}>
-          {security.allGood ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}
-        </span>
-        <span className="flex-1 min-w-0 font-bold text-on-surface">
-          {security.allGood
-            ? 'Sicurezza: tutto in ordine'
-            : `Sicurezza: ${security.toFix} ${security.toFix === 1 ? 'cosa da sistemare' : 'cose da sistemare'}`}
-        </span>
-        <ChevronRight size={20} className="text-outline-variant shrink-0" aria-hidden="true" />
-      </button>
 
       {deferredPrompt && (
         <SettingsGroup>
@@ -756,7 +812,7 @@ export function Settings({
         <SettingsRow
           icon={Info}
           title="Informazioni e aggiornamenti"
-          subtitle={`Versione ${CURRENT_BUILD.label}`}
+          subtitle={`Versione ${APP_VERSION}`}
           onClick={() => setPage('about')}
         />
       </SettingsGroup>
