@@ -97,13 +97,46 @@ function readTimezone(value: unknown): string {
   return timezone;
 }
 
+/** Massimo di dispositivi collegati allo stesso accesso anonimo. */
+const MAX_DEVICES_PER_USER = 5;
+/** Promemoria spediti al massimo in una singola esecuzione, per restare nei limiti di Cloudflare. */
+const MAX_SENDS_PER_RUN = 200;
+/** Quante ore dopo l'orario scelto un promemoria può ancora partire (recupera i ritardi e gli avanzi). */
+const CATCH_UP_HOURS = 2;
+/** Notifiche spedite in parallelo. */
+const SEND_BATCH = 10;
+/** Righe senza attività da più di tanto vengono cancellate. */
+const STALE_DAYS = 180;
+const STALE_DISABLED_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** I soli servizi push dei browser: il Worker non deve spedire a indirizzi qualsiasi. */
+const PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  'push.services.mozilla.com',
+  'push.apple.com',
+  'notify.windows.com',
+];
+
+function isPushHost(endpoint: string): boolean {
+  let host: string;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+    host = url.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return PUSH_HOSTS.some(allowed => host === allowed || host.endsWith(`.${allowed}`));
+}
+
 function readSubscription(value: unknown): PushSubscription {
   const candidate = value as Partial<PushSubscription> | null;
   if (
     !candidate ||
     typeof candidate.endpoint !== 'string' ||
     candidate.endpoint.length > 2048 ||
-    !candidate.endpoint.startsWith('https://') ||
+    !isPushHost(candidate.endpoint) ||
     !candidate.keys ||
     typeof candidate.keys.p256dh !== 'string' ||
     typeof candidate.keys.auth !== 'string' ||
@@ -129,6 +162,11 @@ async function savePreferences(request: Request, env: Env, origin: string): Prom
   const clientId = readClientId(data.clientId);
   const subscription = readSubscription(data.subscription);
   const id = `${uid}:${clientId}`;
+
+  // Un dispositivo nuovo non può superare il tetto; aggiornare uno già registrato sì
+  const known = await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE uid = ? AND id != ?')
+    .bind(uid, id).first<{ n: number }>();
+  if ((known?.n ?? 0) >= MAX_DEVICES_PER_USER) throw new Error('LIMIT_DEVICES');
 
   await env.DB.prepare(`
     INSERT INTO push_subscriptions (
@@ -253,34 +291,59 @@ async function sendReminder(env: Env, device: StoredSubscription, kind: 'morning
   return fetch(subscription.endpoint, payload);
 }
 
+/** È il momento? Dall'ora scelta fino a CATCH_UP_HOURS dopo, nello stesso giorno locale. */
+function isDue(enabled: number, wantedHour: number, currentHour: number): boolean {
+  const late = currentHour - wantedHour;
+  return enabled === 1 && late >= 0 && late <= CATCH_UP_HOURS;
+}
+
+async function deliver(env: Env, device: StoredSubscription, kind: 'morning' | 'evening', date: string): Promise<void> {
+  if (!await claimReminder(env, device, kind, date)) return;
+
+  try {
+    const pushResponse = await sendReminder(env, device, kind);
+    if (pushResponse.status === 404 || pushResponse.status === 410) {
+      await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(device.id).run();
+    } else if (!pushResponse.ok) {
+      await releaseClaim(env, device.id, kind, date);
+      console.error('Push provider rejected notification', pushResponse.status);
+    }
+  } catch (error) {
+    await releaseClaim(env, device.id, kind, date);
+    console.error('Unable to send push notification', error);
+  }
+}
+
 async function dispatchReminders(timestamp: number, env: Env): Promise<void> {
   const { results } = await env.DB.prepare(
     'SELECT * FROM push_subscriptions WHERE morning_enabled = 1 OR evening_enabled = 1',
   ).all<StoredSubscription>();
 
+  const jobs: { device: StoredSubscription; kind: 'morning' | 'evening'; date: string }[] = [];
   for (const device of results) {
     const clock = localClock(timestamp, device.timezone || 'Europe/Rome');
-    const morningDue = device.morning_enabled === 1 && device.morning_hour === clock.hour && device.last_checkin_date !== clock.date;
-    const eveningDue = device.evening_enabled === 1 && device.evening_hour === clock.hour && device.last_evening_note_date !== clock.date;
-
-    for (const kind of (['morning', 'evening'] as const)) {
-      if ((kind === 'morning' && !morningDue) || (kind === 'evening' && !eveningDue)) continue;
-      if (!await claimReminder(env, device, kind, clock.date)) continue;
-
-      try {
-        const pushResponse = await sendReminder(env, device, kind);
-        if (pushResponse.status === 404 || pushResponse.status === 410) {
-          await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(device.id).run();
-        } else if (!pushResponse.ok) {
-          await releaseClaim(env, device.id, kind, clock.date);
-          console.error('Push provider rejected notification', pushResponse.status, await pushResponse.text());
-        }
-      } catch (error) {
-        await releaseClaim(env, device.id, kind, clock.date);
-        console.error('Unable to send push notification', error);
-      }
+    if (isDue(device.morning_enabled, device.morning_hour, clock.hour) && device.last_checkin_date !== clock.date && device.sent_morning_date !== clock.date) {
+      jobs.push({ device, kind: 'morning', date: clock.date });
+    }
+    if (isDue(device.evening_enabled, device.evening_hour, clock.hour) && device.last_evening_note_date !== clock.date && device.sent_evening_date !== clock.date) {
+      jobs.push({ device, kind: 'evening', date: clock.date });
     }
   }
+
+  // Quelli oltre il tetto restano per la prossima ora: la finestra di recupero li copre
+  const batch = jobs.slice(0, MAX_SENDS_PER_RUN);
+  if (jobs.length > batch.length) console.warn(`Promemoria rimandati: ${jobs.length - batch.length}`);
+  for (let i = 0; i < batch.length; i += SEND_BATCH) {
+    await Promise.all(batch.slice(i, i + SEND_BATCH).map(job => deliver(env, job.device, job.kind, job.date)));
+  }
+}
+
+/** Una volta al giorno: via i dispositivi che non danno segni di vita da mesi. */
+async function removeStale(timestamp: number, env: Env): Promise<void> {
+  if (new Date(timestamp).getUTCHours() !== 3) return;
+  await env.DB.prepare(
+    'DELETE FROM push_subscriptions WHERE updated_at < ? OR (morning_enabled = 0 AND evening_enabled = 0 AND updated_at < ?)',
+  ).bind(timestamp - STALE_DAYS * DAY_MS, timestamp - STALE_DISABLED_DAYS * DAY_MS).run();
 }
 
 export default {
@@ -305,6 +368,9 @@ export default {
       if (code === 'UNAUTHENTICATED') {
         return response({ error: 'Autenticazione non valida.' }, 401, origin);
       }
+      if (code === 'LIMIT_DEVICES') {
+        return response({ error: `Puoi collegare al massimo ${MAX_DEVICES_PER_USER} dispositivi.` }, 429, origin);
+      }
       if (code.startsWith('INVALID_') || error instanceof RangeError) return response({ error: 'Dati non validi.' }, 400, origin);
       console.error('Push API error', error);
       return response({ error: 'Errore interno.' }, 500, origin);
@@ -312,6 +378,6 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(dispatchReminders(controller.scheduledTime, env));
+    ctx.waitUntil(dispatchReminders(controller.scheduledTime, env).then(() => removeStale(controller.scheduledTime, env)));
   },
 } satisfies ExportedHandler<Env>;
