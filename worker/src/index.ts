@@ -163,16 +163,15 @@ async function savePreferences(request: Request, env: Env, origin: string): Prom
   const subscription = readSubscription(data.subscription);
   const id = `${uid}:${clientId}`;
 
-  // Un dispositivo nuovo non può superare il tetto; aggiornare uno già registrato sì
-  const known = await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE uid = ? AND id != ?')
-    .bind(uid, id).first<{ n: number }>();
-  if ((known?.n ?? 0) >= MAX_DEVICES_PER_USER) throw new Error('LIMIT_DEVICES');
-
-  await env.DB.prepare(`
+  // Controllo del tetto e scrittura in una sola istruzione, così due richieste parallele non lo
+  // superano: la riga entra solo se gli altri dispositivi dello stesso utente sono meno del massimo.
+  // Aggiornare un dispositivo già registrato resta sempre possibile.
+  const result = await env.DB.prepare(`
     INSERT INTO push_subscriptions (
       id, uid, client_id, endpoint, p256dh, auth, timezone,
       morning_enabled, morning_hour, evening_enabled, evening_hour, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM push_subscriptions WHERE uid = ? AND id != ?) < ?
     ON CONFLICT(id) DO UPDATE SET
       endpoint = excluded.endpoint,
       p256dh = excluded.p256dh,
@@ -196,7 +195,11 @@ async function savePreferences(request: Request, env: Env, origin: string): Prom
     data.eveningEnabled === true ? 1 : 0,
     readHour(data.eveningHour, 21),
     Date.now(),
+    uid,
+    id,
+    MAX_DEVICES_PER_USER,
   ).run();
+  if ((result.meta.changes ?? 0) === 0) throw new Error('LIMIT_DEVICES');
 
   return response({ ok: true }, 200, origin);
 }
@@ -305,8 +308,11 @@ async function deliver(env: Env, device: StoredSubscription, kind: 'morning' | '
     if (pushResponse.status === 404 || pushResponse.status === 410) {
       await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(device.id).run();
     } else if (!pushResponse.ok) {
-      await releaseClaim(env, device.id, kind, date);
-      console.error('Push provider rejected notification', pushResponse.status);
+      // Si riprova solo se l'errore può passare (troppe richieste, guasto del servizio):
+      // un rifiuto definitivo non deve ripresentarsi a ogni esecuzione e occupare il tetto
+      const retry = pushResponse.status === 429 || pushResponse.status === 408 || pushResponse.status >= 500;
+      if (retry) await releaseClaim(env, device.id, kind, date);
+      console.error('Push provider rejected notification', pushResponse.status, retry ? '(si riprova)' : '(definitivo)');
     }
   } catch (error) {
     await releaseClaim(env, device.id, kind, date);
@@ -330,8 +336,16 @@ async function dispatchReminders(timestamp: number, env: Env): Promise<void> {
     }
   }
 
-  // Quelli oltre il tetto restano per la prossima ora: la finestra di recupero li copre
-  const batch = jobs.slice(0, MAX_SENDS_PER_RUN);
+  // Un promemoria a testa per ogni utente a ogni giro, così chi ha molti dispositivi non esaurisce
+  // il tetto a scapito degli altri. Quelli oltre il tetto restano per la prossima ora: la finestra
+  // di recupero li copre.
+  const byUser = new Map<string, typeof jobs>();
+  for (const job of jobs) byUser.set(job.device.uid, [...(byUser.get(job.device.uid) ?? []), job]);
+  const fair: typeof jobs = [];
+  for (let round = 0; fair.length < jobs.length; round++) {
+    for (const list of byUser.values()) if (round < list.length) fair.push(list[round]);
+  }
+  const batch = fair.slice(0, MAX_SENDS_PER_RUN);
   if (jobs.length > batch.length) console.warn(`Promemoria rimandati: ${jobs.length - batch.length}`);
   for (let i = 0; i < batch.length; i += SEND_BATCH) {
     await Promise.all(batch.slice(i, i + SEND_BATCH).map(job => deliver(env, job.device, job.kind, job.date)));
