@@ -16,6 +16,7 @@ const Settings = lazy(() => import('./components/Settings').then(m => ({ default
 const Breathing = lazy(() => import('./components/Breathing').then(m => ({ default: m.Breathing })));
 import type { SettingsPageId } from './components/Settings';
 import { ReminderBanner } from './components/ReminderBanner';
+import { PageTransition } from './components/PageTransition';
 import { PinLock } from './components/PinLock';
 import { SplashScreen } from './components/SplashScreen';
 import { QuickJournal } from './components/QuickJournal';
@@ -1042,7 +1043,11 @@ export default function App() {
         )}
 
         <main
-          className={`px-6 ${
+          // Dietro un foglio (nota della sera, traguardo) la pagina si allontana un poco e si spegne.
+          // A riposo non ha nessuna trasformazione, così i suoi elementi fissi restano al loro posto.
+          className={`px-6 origin-top transition-[scale,opacity] duration-300 ease-out motion-reduce:transition-opacity ${
+            showEveningNote || award ? 'scale-[0.96] opacity-70 motion-reduce:scale-100' : ''
+          } ${
             showSettings
               ? 'pt-0' // l'intestazione fissa delle Impostazioni tiene da sé lo spazio sopra
               : showQuickJournal || showMotivations
@@ -1059,7 +1064,9 @@ export default function App() {
               }}
             />
           )}
-          <Suspense fallback={<PageSkeleton kind={fallbackKind} />}>{renderContent()}</Suspense>
+          <Suspense fallback={<PageSkeleton kind={fallbackKind} />}>
+            <PageTransition path={location.pathname}>{renderContent()}</PageTransition>
+          </Suspense>
         </main>
 
         {/* Evening Note Modal */}

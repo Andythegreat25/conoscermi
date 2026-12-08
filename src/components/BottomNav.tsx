@@ -1,4 +1,5 @@
 import { Home, Book, CheckCircle2, MessageCircle, LineChart } from 'lucide-react';
+import { motion } from 'motion/react';
 
 export type Tab = 'home' | 'diary' | 'checkin' | 'echoes' | 'journey';
 
@@ -27,14 +28,21 @@ export function BottomNav({ currentTab, onTabChange }: BottomNavProps) {
         type="button"
         onClick={() => onTabChange(id)}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex-1 min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition-[background-color,color,transform] duration-200 active:scale-95 ${
-          isActive
-            ? 'bg-primary/15 text-primary shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]'
-            : 'text-on-surface-variant hover:text-primary'
+        className={`relative flex-1 min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition-[color,transform] duration-200 active:scale-95 ${
+          isActive ? 'text-primary' : 'text-on-surface-variant hover:text-primary'
         }`}
       >
-        <Icon size={22} strokeWidth={isActive ? 2.5 : 2} />
-        <span className={`whitespace-nowrap text-[10px] leading-none tracking-wide ${isActive ? 'font-bold' : 'font-medium'}`}>
+        {/* Il segno della scheda attiva è uno solo e scivola da una scheda all'altra */}
+        {isActive && (
+          <motion.span
+            layoutId="nav-pill"
+            aria-hidden="true"
+            transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
+            className="absolute inset-0 rounded-full bg-primary/15 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]"
+          />
+        )}
+        <Icon size={22} strokeWidth={isActive ? 2.5 : 2} className="relative" />
+        <span className={`relative whitespace-nowrap text-[10px] leading-none tracking-wide ${isActive ? 'font-bold' : 'font-medium'}`}>
           {label}
         </span>
       </button>

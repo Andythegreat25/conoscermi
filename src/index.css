@@ -74,6 +74,48 @@
   backdrop-filter: blur(24px) saturate(1.6);
 }
 
+/* Chi ha chiesto meno trasparenza vede superfici piene: niente sfocature e fondi opachi.
+   (I valori sono i colori semitrasparenti del tema già composti sullo sfondo.) */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --color-surface-container-lowest: #fefefc;
+    --color-surface-container-low: #fefcfa;
+    --color-surface-container: #fefcf8;
+    --color-surface-container-high: #f2ece4;
+    --color-surface-container-highest: #ede5dd;
+  }
+  .dark {
+    --color-surface-container-lowest: #0e0e0c;
+    --color-surface-container-low: #21201d;
+    --color-surface-container: #272623;
+    --color-surface-container-high: #302f2b;
+    --color-surface-container-highest: #3c3a36;
+  }
+  .glass {
+    background-color: var(--color-surface);
+  }
+  .glass,
+  [class*='backdrop-blur'] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Chi ha chiesto più contrasto vede testi secondari più scuri e bordi ben definiti */
+@media (prefers-contrast: more) {
+  :root {
+    --color-on-surface-variant: #3b2f2b;
+    --color-outline-variant: #85736d;
+  }
+  .dark {
+    --color-on-surface-variant: #efe0da;
+    --color-outline-variant: #a08d87;
+  }
+  .glass {
+    border: 1px solid var(--color-outline);
+  }
+}
+
 /* Sfondo per ora del giorno: mattina sabbia e terracotta, giorno salvia e verde acqua,
    sera blu ardesia con un filo d'ambra. Un solo livello alla volta è visibile. */
 .ambient {
