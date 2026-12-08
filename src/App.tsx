@@ -1041,16 +1041,6 @@ export default function App() {
           />
         )}
 
-        {shouldShowBanner && !showQuickJournal && (
-          <ReminderBanner
-            onClose={handleDismissReminder}
-            onClick={() => {
-              navigate('/checkin');
-              handleDismissReminder();
-            }}
-          />
-        )}
-
         <main
           className={`px-6 ${
             showSettings
@@ -1060,6 +1050,15 @@ export default function App() {
                 : 'pt-[calc(6rem+env(safe-area-inset-top))]'
           }`}
         >
+          {shouldShowBanner && !showQuickJournal && !showMotivations && (
+            <ReminderBanner
+              onClose={handleDismissReminder}
+              onClick={() => {
+                navigate('/checkin');
+                handleDismissReminder();
+              }}
+            />
+          )}
           <Suspense fallback={<PageSkeleton kind={fallbackKind} />}>{renderContent()}</Suspense>
         </main>
 
