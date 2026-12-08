@@ -36,6 +36,15 @@
 
   --radius-lg: 2rem;
   --radius-xl: 3rem;
+
+  /* La spaziatura delle lettere cambia con la misura, come nei sistemi Apple: i titoli grandi
+     si stringono un poco, il testo piccolo si apre. Dove c'è già un tracking-* esplicito vince lui. */
+  --text-xs--letter-spacing: 0.01em;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl--letter-spacing: -0.015em;
+  --text-3xl--letter-spacing: -0.02em;
+  --text-4xl--letter-spacing: -0.025em;
+  --text-5xl--letter-spacing: -0.03em;
 }
 
 @layer base {

@@ -1,6 +1,6 @@
 import { Moon, X, Send } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useState, useEffect, useRef } from 'react';
+import { motion, animate, useDragControls, useMotionValue, useTransform } from 'motion/react';
 import { useScrollLock } from '../utils/useScrollLock';
 
 interface EveningNoteProps {
@@ -20,8 +20,43 @@ const EVENING_PROMPTS = [
   "Come ti senti adesso, in questo momento?",
 ];
 
+/** Dove arriverebbe il dito se continuasse a decelerare come uno scorrimento (formula di Apple). */
+const project = (velocity: number, decelerationRate = 0.998) =>
+  ((velocity / 1000) * decelerationRate) / (1 - decelerationRate);
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function EveningNote({ existingNote, onSave, onClose }: EveningNoteProps) {
   const [note, setNote] = useState(existingNote || '');
+
+  // Il foglio segue il dito: y è l'unica fonte e lo sfondo si schiarisce man mano che scende
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const dragControls = useDragControls();
+  const y = useMotionValue(window.innerHeight);
+  const scrimOpacity = useTransform(y, [0, 320], [1, 0]);
+  const closing = useRef(false);
+
+  // Entrata dal basso. Con "Riduci movimento" il foglio compare e basta.
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      y.set(0);
+      return;
+    }
+    const controls = animate(y, 0, { type: 'spring', bounce: 0, duration: 0.4 });
+    return () => controls.stop();
+  }, [y]);
+
+  /** Esce dal basso, da dove è arrivato, partendo dalla posizione e dalla velocità di adesso. */
+  const dismiss = (velocity = 0) => {
+    if (closing.current) return;
+    closing.current = true;
+    if (prefersReducedMotion()) {
+      onClose();
+      return;
+    }
+    const height = sheetRef.current?.offsetHeight ?? window.innerHeight;
+    animate(y, height + 40, { type: 'spring', bounce: 0, duration: 0.35, velocity, onComplete: onClose });
+  };
 
   useScrollLock(true);
 
@@ -61,37 +96,60 @@ export function EveningNote({ existingNote, onSave, onClose }: EveningNoteProps)
     if (trimmed) {
       onSave(trimmed);
     } else {
-      onClose();
+      dismiss();
     }
   };
 
   return (
-    <AnimatePresence>
+    <div className="fixed inset-0 z-[60] flex items-end justify-center">
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 backdrop-blur-sm"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
+        aria-hidden="true"
+        style={{ opacity: scrimOpacity }}
+        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        onClick={() => dismiss()}
+      />
         <motion.div
-          initial={{ y: '100%', opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: '100%', opacity: 0 }}
-          transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-          // px-6 pt-6 — bottom padding handled by inline style (keyboard-aware)
+          ref={sheetRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nota serale"
+          // il dito la trascina solo dall'intestazione: nel testo si scrive e si scorre
+          drag="y"
+          dragControls={dragControls}
+          dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          // verso l'alto non c'è altro da vedere: resistenza crescente; verso il basso libero
+          dragElastic={{ top: 0.08, bottom: 1 }}
+          dragMomentum={false}
+          onDragStart={() => (document.activeElement as HTMLElement | null)?.blur()}
+          onDragEnd={(_, info) => {
+            const height = sheetRef.current?.offsetHeight ?? 400;
+            const landing = y.get() + project(info.velocity.y);
+            if (landing > height * 0.4) {
+              dismiss(info.velocity.y);
+            } else {
+              animate(y, 0, { type: 'spring', bounce: 0.15, duration: 0.4, velocity: info.velocity.y });
+            }
+          }}
+          // px-6 pt-2 — bottom padding handled by inline style (keyboard-aware)
           style={{
+            y,
             paddingBottom:
               bottomPad === 40
                 ? 'calc(40px + env(safe-area-inset-bottom))'
                 : `${bottomPad}px`,
           }}
-          className="w-full max-w-[430px] bg-surface rounded-t-3xl px-6 pt-6 space-y-5 shadow-2xl overflow-y-auto overscroll-contain max-h-[92dvh]"
+          className="relative w-full max-w-[430px] bg-surface rounded-t-3xl px-6 pt-2 space-y-5 shadow-2xl overflow-y-auto overscroll-contain max-h-[92dvh]"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between">
+          {/* Intestazione: da qui il foglio si trascina */}
+          <div
+            className="touch-none cursor-grab active:cursor-grabbing"
+            onPointerDown={(e) => dragControls.start(e)}
+          >
+          <div className="flex justify-center py-2" aria-hidden="true">
+            <span className="h-1.5 w-10 rounded-full bg-outline-variant" />
+          </div>
+          <div className="flex items-center justify-between pt-1">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-tertiary-container/40 flex items-center justify-center text-tertiary">
                 <Moon size={20} />
@@ -108,11 +166,13 @@ export function EveningNote({ existingNote, onSave, onClose }: EveningNoteProps)
               </div>
             </div>
             <button
-              onClick={onClose}
+              onClick={() => dismiss()}
+              aria-label="Chiudi"
               className="p-2 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors"
             >
               <X size={20} />
             </button>
+          </div>
           </div>
 
           {/* Prompt */}
@@ -133,7 +193,7 @@ export function EveningNote({ existingNote, onSave, onClose }: EveningNoteProps)
           {/* Actions */}
           <div className="flex gap-3">
             <button
-              onClick={onClose}
+              onClick={() => dismiss()}
               className="flex-1 h-12 rounded-full bg-surface-container-highest text-on-surface-variant font-semibold text-sm active:scale-95 transition-transform"
             >
               Annulla
@@ -148,7 +208,6 @@ export function EveningNote({ existingNote, onSave, onClose }: EveningNoteProps)
             </button>
           </div>
         </motion.div>
-      </motion.div>
-    </AnimatePresence>
+    </div>
   );
 }
